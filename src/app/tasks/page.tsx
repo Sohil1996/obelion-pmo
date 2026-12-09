@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Download, Plus } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Columns3, Download, List, Plus } from "lucide-react";
 import { Page } from "@/components/shell";
 import { downloadCsv } from "@/components/project/backlog";
 import { Avatar, Button, Checkbox, Chip, EmptyState, Field, InlineSelect, Input, Modal, PageHeader, Segmented, Select, StatusTag, Tabs, cx } from "@/components/ui";
@@ -59,7 +59,7 @@ export default function TasksPage() {
 
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-end gap-x-4 gap-y-2 border-b border-line">
-          <Tabs<View> label="View" className="border-b-0" value={view} onChange={setView} tabs={[{ id: "list", label: "List" }, { id: "board", label: "Board" }, { id: "calendar", label: "Calendar" }]} />
+          <Tabs<View> label="View" className="border-b-0" value={view} onChange={setView} tabs={[{ id: "list", label: "List", icon: <List size={15} /> }, { id: "board", label: "Board", icon: <Columns3 size={15} /> }, { id: "calendar", label: "Calendar", icon: <CalendarDays size={15} /> }]} />
           <div className="flex-1" />
           <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-2">
             {(Object.keys(label) as Filter[]).map((k) => (

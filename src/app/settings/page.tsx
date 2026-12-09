@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { Bot, GitBranch, MessageSquare, Monitor, Moon, PenTool, Play, Sparkles, Sun, Trash2 } from "lucide-react";
+import { Blocks, Bot, Building, GitBranch, MessageSquare, Monitor, Moon, Palette, PenTool, Play, Sparkles, Sun, Trash2, Workflow, Zap } from "lucide-react";
 import { Page } from "@/components/shell";
 import { Button, Field, IconButton, Input, PageHeader, Progress, ProjectIcon, SectionTitle, Select, StatusTag, Switch, Tabs, Tag, Textarea, cx } from "@/components/ui";
 import { useMe, useStore } from "@/lib/store";
@@ -26,7 +26,13 @@ function SettingsView() {
         label="Settings sections"
         value={tab}
         onChange={(t) => router.replace(t === "workspace" ? "/settings" : `/settings?tab=${t}`, { scroll: false })}
-        tabs={[{ id: "workspace", label: "Workspace" }, { id: "integrations", label: "Integrations" }, { id: "automations", label: "Automations" }, { id: "lifecycle", label: "Lifecycle" }, { id: "appearance", label: "Appearance" }]}
+        tabs={[
+          { id: "workspace", label: "Workspace", icon: <Building size={15} /> },
+          { id: "integrations", label: "Integrations", icon: <Blocks size={15} /> },
+          { id: "automations", label: "Automations", icon: <Zap size={15} /> },
+          { id: "lifecycle", label: "Lifecycle", icon: <Workflow size={15} /> },
+          { id: "appearance", label: "Appearance", icon: <Palette size={15} /> },
+        ]}
         className="-mb-3"
       />
       <div key={tab} className="anim-enter">

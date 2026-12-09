@@ -230,7 +230,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, className
                 on ? "font-medium text-text" : "text-muted hover:text-text",
               )}
             >
-              {t.icon}
+              {t.icon && <span className={cx("flex shrink-0 transition-colors", on ? "text-text" : "text-faint")}>{t.icon}</span>}
               {t.label}
               {t.count !== undefined && <span className={cx("text-xs tabular-nums", on ? "text-muted" : "text-faint")}>{t.count}</span>}
             </button>

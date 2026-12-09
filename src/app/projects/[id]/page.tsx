@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useState } from "react";
-import { Plus } from "lucide-react";
+import { CircleGauge, Columns3, Gavel, ListTodo, Plus, Rocket, Settings2, ShieldAlert, Target, UsersRound, Waypoints } from "lucide-react";
 import { Page } from "@/components/shell";
 import { Avatar, Button, Chip, EmptyState, ProjectIcon, Select, StatusTag, Tabs, Tag, type TabDef } from "@/components/ui";
 import { ItemDrawer } from "@/components/item-drawer";
@@ -71,16 +71,16 @@ function ProjectView() {
   const count = (fn: (x: { projectId: string }) => boolean, list: { projectId: string }[]) => list.filter(fn).length;
 
   const tabs: TabDef<TabId>[] = [
-    { id: "overview", label: "Overview", group: "Plan" },
-    { id: "strategy", label: "Strategy", group: "Plan" },
-    { id: "roadmap", label: "Roadmap", group: "Plan", count: count((m) => m.projectId === project.id, state.milestones) },
-    { id: "backlog", label: "Backlog", group: "Work", count: items.filter((i) => i.type !== "Epic").length },
-    { id: "board", label: "Board", group: "Work" },
-    { id: "releases", label: "Releases", group: "Ship", count: count((r) => r.projectId === project.id, state.releases) },
-    { id: "raid", label: "RAID", group: "Risk & decisions", count: st.openRaid.length },
-    { id: "decisions", label: "Decisions", group: "Risk & decisions", count: state.decisions.filter((d) => d.projectId === project.id && !d.supersededBy).length },
-    { id: "people", label: "People", group: "Setup", count: RACI_ROLES.filter((r) => project.roles[r]).length },
-    { id: "setup", label: "Setup", group: "Setup" },
+    { id: "overview", label: "Overview", icon: <CircleGauge size={15} /> },
+    { id: "strategy", label: "Strategy", icon: <Target size={15} /> },
+    { id: "roadmap", label: "Roadmap", icon: <Waypoints size={15} />, count: count((m) => m.projectId === project.id, state.milestones) },
+    { id: "backlog", label: "Backlog", icon: <ListTodo size={15} />, count: items.filter((i) => i.type !== "Epic").length },
+    { id: "board", label: "Board", icon: <Columns3 size={15} /> },
+    { id: "releases", label: "Releases", icon: <Rocket size={15} />, count: count((r) => r.projectId === project.id, state.releases) },
+    { id: "raid", label: "RAID", icon: <ShieldAlert size={15} />, count: st.openRaid.length },
+    { id: "decisions", label: "Decisions", icon: <Gavel size={15} />, count: state.decisions.filter((d) => d.projectId === project.id && !d.supersededBy).length },
+    { id: "people", label: "People", icon: <UsersRound size={15} />, count: RACI_ROLES.filter((r) => project.roles[r]).length },
+    { id: "setup", label: "Setup", icon: <Settings2 size={15} /> },
   ];
 
   return (
