@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { Copy, FileText, Lock, Send, Sparkles } from "lucide-react";
 import { Page } from "@/components/shell";
-import { Avatar, Button, EmptyState, PageHeader, SectionTitle, Segmented, Select, StatusTag, Textarea, cx } from "@/components/ui";
+import { Avatar, Button, ConfirmButton, cx, EmptyState, PageHeader, SectionTitle, Segmented, Select, StatusTag, Textarea } from "@/components/ui";
 import { useStore } from "@/lib/store";
 import { daysBetween, formatDate, todayISO } from "@/lib/dates";
 import { byId, gateChecks, kpiGapLabel, kpiOnTarget, nextRelease, projectStats, releaseDaysLate, releaseItems } from "@/lib/selectors";
@@ -93,7 +93,7 @@ export default function ReportsPage() {
                 right={
                   <div className="flex items-center gap-2">
                     <Button size="sm" variant="ghost" onClick={() => { navigator.clipboard?.writeText(`${open.title}\n\n${text}`); toast("Copied"); }}><Copy size={13} /> Copy</Button>
-                    {open.status === "Draft" && <Button size="sm" variant="primary" onClick={() => { if (body !== null) actions.updateReport(open.id, { body }); actions.sendReport(open.id); setBody(null); }}><Send size={13} /> Mark as sent</Button>}
+                    {open.status === "Draft" && <ConfirmButton size="sm" variant="primary" title="Mark this report as sent?" body="Sent reports are locked so the record matches what stakeholders received. To change it later, you'll start a new draft." confirm="Mark as sent" onConfirm={() => { if (body !== null) actions.updateReport(open.id, { body }); actions.sendReport(open.id); setBody(null); }}><Send size={13} /> Mark as sent</ConfirmButton>}
                   </div>
                 }
               >

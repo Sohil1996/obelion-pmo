@@ -105,9 +105,9 @@ function useAppStore() {
       /* ── Session ── */
       signIn(email: string, password: string): string | null {
         const u = s().users.find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
-        if (!u) return "No account with that email.";
+        if (!u) return "We couldn't find an account with that email. Check the spelling, or pick a demo account below.";
         if (!u.active) return "This account is deactivated. Ask a workspace admin.";
-        if (u.password !== password) return "That password doesn't match.";
+        if (u.password !== password) return "That password doesn't match. Try again, or use “Forgot password?” to get a reset link.";
         try {
           localStorage.setItem(SESSION_KEY, u.id);
         } catch {
@@ -178,7 +178,14 @@ function useAppStore() {
       },
       syncGithub(projectId: string) {
         const p = byId(s().projects, projectId);
-        if (!p?.github.connected) return;
+        if (!p?.github.connected) {
+          toast("Sync didn't run: this project isn't connected to GitHub. Pick a repository in Setup first.", { tone: "error" });
+          return;
+        }
+        if (!s().integrations.github.connected) {
+          toast("Sync didn't run: the workspace's GitHub connection is off. Reconnect it in Settings → Integrations.", { tone: "error" });
+          return;
+        }
         const exportIdx = p.github.exportPhase ? ITEM_PHASES.indexOf(p.github.exportPhase) : 99;
         let created = 0;
         let next = Math.max(100, ...s().items.filter((i) => i.projectId === projectId && i.github).map((i) => i.github!.number)) + 1;
@@ -305,7 +312,11 @@ function useAppStore() {
         const next: Partial<BacklogItem> = { ...p };
         if (p.status === "Blocked" && before.status !== "Blocked") next.blockedSince = todayISO();
         if (p.status && p.status !== "Blocked") next.blockedSince = undefined;
-        if (p.phase && p.phase !== before.phase && !p.status) next.status = p.phase === "Ready for UAT" ? "Done" : before.status === "Done" ? "Todo" : before.status;
+        // Status follows the phase; only "Blocked" is set by hand.
+        const phase = p.phase ?? before.phase;
+        const derived = phase === "Ready for UAT" ? "Done" : phase === "Requirements" ? "Todo" : "In progress";
+        if (p.status === "Todo" || p.status === "In progress" || p.status === "Done") next.status = derived;
+        if (p.phase && p.phase !== before.phase && !p.status) next.status = before.status === "Blocked" ? "Blocked" : derived;
         // auto-export to GitHub when the item reaches the configured phase
         const proj = byId(s().projects, before.projectId);
         if (p.phase && proj?.github.connected && proj.github.exportPhase && !before.github && ITEM_PHASES.indexOf(p.phase) >= ITEM_PHASES.indexOf(proj.github.exportPhase) && before.type !== "Epic") {
@@ -317,7 +328,40 @@ function useAppStore() {
         const what = p.status ? `set “${before.title}” to ${p.status}` : p.phase ? `moved “${before.title}” to ${p.phase}` : `edited “${before.title}”`;
         const prev = snapshot();
         mutate((st) => ({ ...st, items: patch(st.items, id, next) }), p.status || p.phase || p.releaseId !== undefined ? { text: what, projectId: before.projectId } : undefined);
+        // Property changes can be taken back from the toast.
+        const undoable = p.phase || p.status || p.ownerId !== undefined || p.releaseId !== undefined || p.priority || p.type || p.epicId !== undefined;
+        if (undoable) {
+          const label = p.phase
+            ? `${before.code} moved to ${p.phase}`
+            : p.status
+              ? p.status === "Blocked" ? `${before.code} marked blocked` : `${before.code} unblocked`
+              : p.ownerId !== undefined
+                ? `${before.code} owner changed`
+                : p.releaseId !== undefined
+                  ? `${before.code} release changed`
+                  : `${before.code} updated`;
+          toast(label, { undo: () => restore(prev) });
+        }
         return () => restore(prev);
+      },
+      bulkUpdateItems(ids: string[], p: Partial<BacklogItem>) {
+        if (!ids.length) return;
+        const prev = snapshot();
+        const items0 = s().items;
+        mutate(
+          (st) => ({
+            ...st,
+            items: st.items.map((i) => {
+              if (!ids.includes(i.id)) return i;
+              const next: Partial<BacklogItem> = { ...p };
+              if (p.phase) next.status = i.status === "Blocked" ? "Blocked" : p.phase === "Ready for UAT" ? "Done" : p.phase === "Requirements" ? "Todo" : "In progress";
+              return { ...i, ...next };
+            }),
+          }),
+          { text: `updated ${ids.length} items`, projectId: byId(items0, ids[0])?.projectId },
+        );
+        const what = p.phase ? `moved to ${p.phase}` : p.ownerId !== undefined ? "reassigned" : p.releaseId !== undefined ? "moved to another release" : p.priority ? `set to ${p.priority}` : "updated";
+        toast(`${ids.length} item${ids.length > 1 ? "s" : ""} ${what}`, { undo: () => restore(prev) });
       },
       sendBack(id: string, reason: string) {
         const it = byId(s().items, id);

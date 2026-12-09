@@ -66,3 +66,44 @@ Global                     ⌘K search & commands · ⌘J Copilot · ⌘\ sideba
 ## Not in the prototype yet (live product has them)
 
 Admin console (tenants, plans) · white-label branding · client portal screens themselves · guest approval links · item Gantt with critical path · lifecycle template editor · per-item proofs and subitems · Slack digest delivery. These stay in the product; the prototype focuses on the PMO user's daily flows.
+
+## Heuristic evaluation pass (10 Dec 2026)
+
+Second iteration, after an audit against Nielsen's 10 usability heuristics.
+
+| Heuristic | Problem found | Change |
+| --- | --- | --- |
+| Visibility of status | Three red counts (Home 10, bell 6, project 7) read as one number | Red badge only for "needs you"; Tasks shows open count in grey; bell is a dot; every count has a tooltip |
+| | Disabled buttons looked broken (faded brand blue) | Disabled primary buttons are grey; forms say what's missing instead of disabling silently |
+| | "Changes save as you go" never confirmed a save | Item drawer shows a "Saved" tick after each change |
+| Match with the real world | Login said "Opex PMO" under the Obelion PMO logo | "Sign in to Obelion PMO · Opex workspace" |
+| | Phase shown as "In release · Post-Release" | "Shipped in v0.9.0" / "In UAT · v1.0.0" |
+| | RAID, gate, drift, chain, scope, SoD unexplained | ⓘ tooltips with one-sentence definitions where each term first appears |
+| | "Structure" button on quick capture | "Add", with a live preview of what will be created |
+| User control | Vision and KPI values looked like always-on inputs | Read as text until hover/focus |
+| | Property changes couldn't be undone | Phase, blocked, owner, release, priority changes toast with Undo |
+| | Status and phase overlapped (Done vs Ready for UAT) | Status follows the phase; only Blocked is a manual switch |
+| Consistency | High = Overdue = orange; Critical = Blocked = red | Priority is a signal-bars icon; colour is reserved for problems |
+| | List/Board switch was tabs on Tasks, segmented on Work | Segmented control everywhere |
+| | Native date fields (12/20/2026) | One date field that reads 20 Dec 2026 |
+| | Native and custom dropdowns mixed | One quiet select style; inline selects show a chevron on hover only |
+| | Primary actions in different places | Page action top-right in the header; section actions at the section's right edge, secondary style |
+| Error prevention | Approve gate, re-freeze scope, send report, disconnect integrations had no confirmation | Confirmation dialogs that say what changes and what can't be undone |
+| | Forms validated only on submit | Inline field errors on login and the new-project wizard |
+| Recognition over recall | Work board cards showed only a project letter | Project name on hover; group by project |
+| | Board hid sideways scroll | Edge fade; columns fill the width |
+| | Filters reset on every visit | Backlog, Work board and Tasks remember filters and view |
+| Flexibility | Shortcuts undiscoverable | "?" opens a shortcuts sheet; also in the user menu |
+| | No bulk edit | Select rows in Backlog, change phase/owner/release/priority at once (one Undo) |
+| | Mouse-only lists | ↑↓/j k to move, Enter to open, x to select in Backlog, Work list, Decisions |
+| Minimalist design | "Feature" tag on every row | Type is an icon; only Bugs carry colour |
+| | Up to three tags per card | One signal per item: Blocked, else Overdue |
+| | Briefing was a paragraph wall | Four labelled lines, each a link |
+| | Dense project header | Status · client · lead · next release; Health moved into Overview |
+| | SoD warning repeated | Full callout on the project; one-line reminder on Home |
+| Error recovery | Generic "Nothing found" / "No account" | Errors say what happened and what to do; filtered empty states offer Clear filters |
+| Help | No first-run guidance | Getting started checklist (hides when complete or dismissed) |
+| | Copilot suggestions the same everywhere | Suggestions change with the page and tab |
+| Accessibility | Faint text 2.8:1 contrast | Raised to 4.5:1+ in light and dark |
+| | 14–18 px avatars | 20 px minimum, name on hover |
+| | 24 px icon buttons | 32 px hit area |

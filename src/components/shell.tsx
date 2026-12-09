@@ -12,6 +12,7 @@ import {
   FolderKanban,
   Gavel,
   Home,
+  Keyboard,
   LogOut,
   Menu as MenuIcon,
   Monitor,
@@ -33,17 +34,18 @@ import { useMe, useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { formatDateTime } from "@/lib/dates";
 import { byId, isTaskOverdue, needsYou } from "@/lib/selectors";
-import { Avatar, IconButton, Kbd, Logo, Menu, MenuItem, PageSkeleton, ProjectIcon, Tag, cx } from "./ui";
+import { Avatar, IconButton, Kbd, Logo, Menu, MenuItem, Modal, PageSkeleton, ProjectIcon, Tag, cx } from "./ui";
 import { CopilotPanel } from "./copilot-panel";
 import { ProjectWizard } from "./project-wizard";
 
 interface ShellApi {
   openNav: () => void;
+  openKeys: () => void;
   openSearch: () => void;
   openCopilot: (projectId?: string | null) => void;
   newProject: () => void;
 }
-const ShellCtx = createContext<ShellApi>({ openNav: () => {}, openSearch: () => {}, openCopilot: () => {}, newProject: () => {} });
+const ShellCtx = createContext<ShellApi>({ openNav: () => {}, openKeys: () => {}, openSearch: () => {}, openCopilot: () => {}, newProject: () => {} });
 export const useShell = () => useContext(ShellCtx);
 
 const COLLAPSE_KEY = "obelion-pmo:sidebar";
@@ -53,6 +55,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [copilot, setCopilot] = useState<{ open: boolean; projectId: string | null }>({ open: false, projectId: null });
   const [wizard, setWizard] = useState(false);
+  const [keysOpen, setKeysOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const pathname = usePathname();
 
@@ -80,6 +83,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
+      const t = e.target as HTMLElement | null;
+      const typing = !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+      if (!typing && !mod && e.key === "?") {
+        e.preventDefault();
+        setKeysOpen((o) => !o);
+      }
       if (mod && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setSearchOpen((o) => !o);
@@ -100,6 +109,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const api = useMemo<ShellApi>(
     () => ({
       openNav: () => setNavOpen(true),
+      openKeys: () => setKeysOpen(true),
       openSearch: () => setSearchOpen(true),
       openCopilot: (projectId = null) => setCopilot({ open: true, projectId }),
       newProject: () => setWizard(true),
@@ -132,6 +142,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {searchOpen && <CommandPalette onClose={() => setSearchOpen(false)} onNewProject={() => setWizard(true)} onCopilot={() => setCopilot({ open: true, projectId: null })} />}
       <CopilotPanel open={copilot.open} projectId={copilot.projectId} onClose={() => setCopilot((c) => ({ ...c, open: false }))} onScope={(pid) => setCopilot({ open: true, projectId: pid })} />
       <ProjectWizard open={wizard} onClose={() => setWizard(false)} />
+      <ShortcutsSheet open={keysOpen} onClose={() => setKeysOpen(false)} />
       <Toasts />
     </ShellCtx.Provider>
   );
@@ -166,10 +177,11 @@ function Sidebar({ collapsed, onToggle, mobile }: { collapsed: boolean; onToggle
   const me = useMe();
   const router = useRouter();
   const { resolved, pref, setPref } = useTheme();
-  const { newProject } = useShell();
+  const { newProject, openKeys } = useShell();
   const [projectsOpen, setProjectsOpen] = useState(true);
   const needs = useMemo(() => needsYou(state, me.id).length, [state, me.id]);
   const overdueTasks = state.tasks.filter((t) => t.assigneeId === me.id && isTaskOverdue(t)).length;
+  const openTasks = state.tasks.filter((t) => t.assigneeId === me.id && t.status !== "Done").length;
   const activeProjects = state.projects.filter((p) => p.status !== "Completed");
 
   const section = (label: string) =>
@@ -189,10 +201,10 @@ function Sidebar({ collapsed, onToggle, mobile }: { collapsed: boolean; onToggle
       </div>
 
       <div className={cx("flex flex-1 flex-col gap-0.5 overflow-y-auto pb-2", collapsed ? "px-2" : "px-2")}>
-        <NavLink href="/" exact collapsed={collapsed} icon={<Home size={16} />} tone="alert" badge={needs > 0 && <span className="rounded-full bg-tone-red-bg px-1.5 text-[11px] font-semibold tabular-nums text-tone-red">{needs}</span>}>
+        <NavLink href="/" exact collapsed={collapsed} icon={<Home size={16} />} tone="alert" badge={needs > 0 && <span title={`${needs} waiting on you across all projects: approvals, blockers and overdue work`} className="rounded-full bg-tone-red-bg px-1.5 text-[11px] font-semibold tabular-nums text-tone-red">{needs}</span>}>
           Home
         </NavLink>
-        <NavLink href="/tasks" collapsed={collapsed} icon={<CheckSquare size={16} />} badge={overdueTasks > 0 && <span className="text-[11px] tabular-nums text-faint">{overdueTasks}</span>}>
+        <NavLink href="/tasks" collapsed={collapsed} icon={<CheckSquare size={16} />} badge={openTasks > 0 && <span title={`${openTasks} open task${openTasks === 1 ? "" : "s"}${overdueTasks ? `, ${overdueTasks} overdue` : ""}`} className="text-[11px] tabular-nums text-faint">{openTasks}</span>}>
           Tasks
         </NavLink>
         <NavLink href="/work" collapsed={collapsed} icon={<SquareKanban size={16} />}>
@@ -294,6 +306,7 @@ function Sidebar({ collapsed, onToggle, mobile }: { collapsed: boolean; onToggle
               <div className="my-1 h-px bg-line" />
               <MenuItem icon={<UserRound size={15} />} onClick={() => { close(); router.push("/profile"); }}>Profile</MenuItem>
               <MenuItem icon={<Settings size={15} />} onClick={() => { close(); router.push("/settings"); }}>Settings</MenuItem>
+              <MenuItem icon={<Keyboard size={15} />} hint="?" onClick={() => { close(); openKeys(); }}>Keyboard shortcuts</MenuItem>
               <div className="my-1 h-px bg-line" />
               <div className="px-2.5 py-1 text-xs text-muted">Theme</div>
               <div className="grid grid-cols-3 gap-1 px-1.5 pb-1.5">
@@ -372,7 +385,7 @@ export function Page({
         <IconButton label="Search" onClick={openSearch} className="md:hidden">
           <Search size={17} />
         </IconButton>
-        <button type="button" onClick={() => openCopilot(projectId)} title="Ask Copilot (⌘J)" className="press flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] text-muted hover:bg-hover hover:text-text">
+        <button type="button" onClick={() => openCopilot(projectId)} title="Ask Copilot · ⌘J" className="press flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] text-muted hover:bg-hover hover:text-text">
           <Sparkles size={15} className="text-tone-purple" />
           <span className="hidden sm:inline">Copilot</span>
         </button>
@@ -401,9 +414,9 @@ function Notifications() {
     <Menu
       align="right"
       trigger={({ toggle, open }) => (
-        <button type="button" onClick={toggle} aria-expanded={open} aria-label={`Notifications${unread ? `, ${unread} new` : ""}`} className="press relative flex size-8 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-text">
+        <button type="button" onClick={toggle} aria-expanded={open} title={unread ? `Notifications · ${unread} unread` : "Notifications"} aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`} className="press relative flex size-8 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-text">
           <Bell size={16} />
-          {unread > 0 && <span className="anim-pop absolute right-1 top-1 flex min-w-4 items-center justify-center rounded-full bg-fill-red px-1 text-[10px] font-semibold leading-4 text-white">{unread}</span>}
+          {unread > 0 && <span title={`${unread} unread`} className="anim-pop absolute right-1.5 top-1.5 size-2 rounded-full bg-accent ring-2 ring-bg" />}
         </button>
       )}
     >
@@ -581,5 +594,33 @@ function Toasts() {
         </div>
       ))}
     </div>
+  );
+}
+
+/* ── Keyboard shortcuts sheet (press ?) ─────── */
+
+const SHORTCUTS: { group: string; keys: [string, string][] }[] = [
+  { group: "Anywhere", keys: [["⌘ K", "Search or run a command"], ["⌘ J", "Ask Copilot"], ["⌘ \\", "Collapse or expand the sidebar"], ["?", "Show this sheet"], ["Esc", "Close a panel or dialog"]] },
+  { group: "Lists (Backlog, Work, Decisions)", keys: [["↑ ↓  or  j k", "Move between rows"], ["Enter", "Open the row"], ["x", "Select the row for bulk changes"]] },
+  { group: "Quick capture on Home", keys: [["Enter", "Add what you typed"]] },
+];
+
+function ShortcutsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return (
+    <Modal open={open} onClose={onClose} title="Keyboard shortcuts">
+      <div className="flex flex-col gap-5">
+        {SHORTCUTS.map((g) => (
+          <section key={g.group} className="flex flex-col gap-1">
+            <h3 className="pb-1 text-xs font-medium text-muted">{g.group}</h3>
+            {g.keys.map(([k, what]) => (
+              <div key={k + what} className="flex items-center justify-between gap-4 border-b border-line py-1.5 text-sm last:border-b-0">
+                <span>{what}</span>
+                <span className="flex gap-1">{k.split("  or  ").map((x) => <Kbd key={x}>{x}</Kbd>)}</span>
+              </div>
+            ))}
+          </section>
+        ))}
+      </div>
+    </Modal>
   );
 }

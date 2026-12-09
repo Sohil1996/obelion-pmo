@@ -14,7 +14,8 @@ import {
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from "react";
-import { Check, PanelRightClose, X } from "lucide-react";
+import { Bug, Check, CircleDot, Info, Layers, PanelRightClose, Wrench, X, BookOpen, Sparkle } from "lucide-react";
+import { formatDate } from "@/lib/dates";
 import type { Tone } from "@/lib/types";
 import { initials } from "@/lib/selectors";
 
@@ -81,9 +82,10 @@ export function Button({ variant = "secondary", size = "md", className, ...rest 
       type="button"
       {...rest}
       className={cx(
-        "press inline-flex select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium disabled:cursor-not-allowed disabled:opacity-45",
+        "press inline-flex select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium disabled:cursor-not-allowed",
         size === "xs" ? "h-6 px-2 text-xs" : size === "sm" ? "h-7 px-2.5 text-xs" : "h-8 px-3 text-[13px]",
-        variant === "primary" && "bg-accent text-on-accent shadow-[inset_0_-1px_0_rgba(0,0,0,0.12)] hover:bg-accent-hover",
+        variant === "primary" && "bg-accent text-on-accent shadow-[inset_0_-1px_0_rgba(0,0,0,0.12)] hover:bg-accent-hover disabled:bg-hover disabled:text-faint disabled:shadow-none",
+        variant !== "primary" && "disabled:opacity-50",
         variant === "secondary" && "border border-line bg-bg text-text hover:bg-hover",
         variant === "ghost" && "text-muted hover:bg-hover hover:text-text",
         variant === "subtle" && "bg-hover text-text hover:bg-active",
@@ -101,20 +103,21 @@ export function IconButton({ label, className, ...rest }: ButtonHTMLAttributes<H
       aria-label={label}
       title={label}
       {...rest}
-      className={cx("press inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-text disabled:opacity-40", className)}
+      className={cx("press relative inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted after:absolute after:-inset-1 after:content-[''] hover:bg-hover hover:text-text disabled:opacity-40", className)}
     />
   );
 }
 
 /* ── Identity ── */
 
-export function Avatar({ name, tone = "gray", size = 24, ring }: { name: string; tone?: Tone; size?: number; ring?: boolean }) {
+export function Avatar({ name, tone = "gray", size: asked = 24, ring }: { name: string; tone?: Tone; size?: number; ring?: boolean }) {
+  const size = Math.max(20, asked);
   return (
     <span
       aria-hidden="true"
       title={name}
       className={cx("inline-flex shrink-0 items-center justify-center rounded-full font-semibold", TONE[tone], ring && "ring-2 ring-bg")}
-      style={{ width: size, height: size, fontSize: Math.round(size * 0.4) }}
+      style={{ width: size, height: size, fontSize: Math.max(9, Math.round(size * 0.4)) }}
     >
       {initials(name)}
     </span>
@@ -287,7 +290,7 @@ export function Callout({ tone = "orange", icon, children, action }: { tone?: To
   );
 }
 
-export function StatCard({ label, value, unit, caption, tone, onClick, href }: { label: string; value: ReactNode; unit?: string; caption?: ReactNode; tone?: "red" | "green"; onClick?: () => void; href?: string }) {
+export function StatCard({ label, value, unit, caption, tone, onClick, href }: { label: ReactNode; value: ReactNode; unit?: string; caption?: ReactNode; tone?: "red" | "green"; onClick?: () => void; href?: string }) {
   const inner = (
     <>
       <div className="text-xs text-muted">{label}</div>
@@ -442,7 +445,7 @@ export function InlineSelect({ className, children, ...rest }: SelectHTMLAttribu
   return (
     <select
       {...rest}
-      className={cx("h-7 max-w-full cursor-pointer rounded border border-transparent bg-transparent px-1 text-sm text-text transition-colors hover:border-line hover:bg-bg focus:border-accent focus:outline-none", className)}
+      className={cx("inline-select h-7 max-w-full cursor-pointer rounded border border-transparent bg-transparent px-1.5 text-sm text-text transition-colors hover:bg-hover focus:border-line focus:bg-bg focus:outline-none", className)}
     >
       {children}
     </select>
@@ -604,4 +607,222 @@ export function MenuItem({ icon, children, onClick, danger, hint }: { icon?: Rea
 
 export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="rounded border border-line bg-side px-1 font-sans text-[11px] text-muted">{children}</kbd>;
+}
+
+/* ── Help: plain-language tooltips for product terms ── */
+
+export const GLOSSARY: Record<string, string> = {
+  gate: "A checkpoint between release phases. The named gate-keeper approves it once every readiness check passes.",
+  "gate-keeper": "The role that approves a release leaving its current phase, e.g. QA Lead approves leaving Testing.",
+  raid: "Risks, assumptions, issues and dependencies: anything that could stop the project, scored by severity × probability.",
+  drift: "A release that is past its target date or carrying unfinished, blocked or unagreed work.",
+  chain: "Vision → objectives → KPIs → milestones → releases → items. Every link should connect, so all work traces back to why it exists.",
+  scope: "A snapshot of the items the client agreed to. Anything added or dropped after it is flagged before UAT.",
+  sod: "Separation of duties: one person shouldn't approve their own work at more than one gate.",
+  health: "A 0–100% score from overdue work, blockers, open high risks and KPIs off target.",
+  evidence: "A link to the proof a check needs, such as a signed UAT document or a test report.",
+};
+
+/** Small ⓘ with a hover/focus tooltip that explains a term. */
+export function Hint({ term, text, side = "top" }: { term?: keyof typeof GLOSSARY | string; text?: string; side?: "top" | "bottom" }) {
+  const body = text ?? (term ? GLOSSARY[term] : "");
+  if (!body) return null;
+  return (
+    <span className="group/hint relative inline-flex align-middle">
+      <button type="button" aria-label={body} className="inline-flex size-5 items-center justify-center rounded text-faint transition-colors hover:text-muted focus-visible:text-muted">
+        <Info size={13} />
+      </button>
+      <span
+        role="tooltip"
+        className={cx(
+          "anim-fade pointer-events-none absolute left-1/2 z-50 hidden w-64 max-w-[calc(100vw-32px)] -translate-x-1/2 rounded-md bg-text px-2.5 py-2 text-xs font-normal normal-case leading-relaxed tracking-normal text-bg shadow-pop group-focus-within/hint:block group-hover/hint:block",
+          side === "top" ? "bottom-full mb-1.5" : "top-full mt-1.5",
+        )}
+      >
+        {body}
+      </span>
+    </span>
+  );
+}
+
+/** Tooltip wrapper for any element (counts, avatars, icons). */
+export function Tip({ text, children, className }: { text: string; children: ReactNode; className?: string }) {
+  return (
+    <span className={cx("group/tip relative inline-flex", className)}>
+      {children}
+      <span role="tooltip" className="anim-fade pointer-events-none absolute bottom-full left-1/2 z-50 mb-1.5 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-text px-2 py-1 text-xs font-normal text-bg shadow-pop group-hover/tip:block">
+        {text}
+      </span>
+    </span>
+  );
+}
+
+/* ── Priority & type as quiet icons (colour is kept for problems) ── */
+
+const PRIORITY_BARS: Record<string, number> = { Low: 1, Medium: 2, High: 3, Critical: 4 };
+export function PriorityIcon({ priority, showLabel }: { priority: string; showLabel?: boolean }) {
+  const n = PRIORITY_BARS[priority] ?? 0;
+  const critical = priority === "Critical";
+  return (
+    <span className="inline-flex items-center gap-1.5 text-[13px] text-muted" title={`${priority} priority`} aria-label={`${priority} priority`}>
+      <span aria-hidden="true" className="inline-flex h-3 items-end gap-[2px]">
+        {[1, 2, 3, 4].map((i) => (
+          <span key={i} className={cx("w-[3px] rounded-[1px]", i <= n ? (critical ? "bg-tone-red" : "bg-muted") : "bg-tone-gray-bg")} style={{ height: 3 + i * 2.25 }} />
+        ))}
+      </span>
+      {showLabel && <span className={critical ? "text-tone-red" : undefined}>{priority}</span>}
+    </span>
+  );
+}
+
+const TYPE_ICON: Record<string, (p: { size: number }) => ReactNode> = {
+  Epic: ({ size }) => <Layers size={size} />,
+  Feature: ({ size }) => <Sparkle size={size} />,
+  Story: ({ size }) => <BookOpen size={size} />,
+  Bug: ({ size }) => <Bug size={size} />,
+  Chore: ({ size }) => <Wrench size={size} />,
+};
+/** Item type as an icon; only Bugs carry colour. */
+export function TypeIcon({ type, size = 14 }: { type: string; size?: number }) {
+  const I = TYPE_ICON[type] ?? (({ size: s }: { size: number }) => <CircleDot size={s} />);
+  return (
+    <span title={type} aria-label={type} className={cx("inline-flex shrink-0", type === "Bug" ? "text-tone-red" : type === "Epic" ? "text-tone-purple" : "text-faint")}>
+      <I size={size} />
+    </span>
+  );
+}
+
+/** One signal per item: Blocked beats Overdue beats nothing. */
+export function SignalTag({ blocked, overdue }: { blocked?: boolean; overdue?: boolean }) {
+  if (blocked) return <Tag tone="red">Blocked</Tag>;
+  if (overdue) return <Tag tone="orange">Overdue</Tag>;
+  return null;
+}
+
+/* ── Date field that reads the same as the rest of the app (10 Dec 2026) ── */
+
+export function DateInput({ value, onChange, label, className, min }: { value: string; onChange: (v: string) => void; label: string; className?: string; min?: string }) {
+  const ref = useRef<HTMLInputElement>(null);
+  return (
+    <span className={cx("relative inline-flex", className ?? "w-full")}>
+      <button
+        type="button"
+        aria-label={`${label}: ${value ? formatDate(value) : "not set"}. Change date`}
+        onClick={() => {
+          const el = ref.current;
+          if (!el) return;
+          try {
+            el.showPicker();
+          } catch {
+            el.focus();
+          }
+        }}
+        className={cx(fieldCls, "flex w-full items-center justify-between gap-2 text-left", !value && "text-faint")}
+      >
+        <span className="truncate">{value ? formatDate(value) : "Pick a date"}</span>
+        <CalendarGlyph />
+      </button>
+      <input ref={ref} type="date" tabIndex={-1} aria-hidden="true" value={value} min={min} onChange={(e) => onChange(e.target.value)} className="pointer-events-none absolute inset-0 opacity-0" />
+    </span>
+  );
+}
+function CalendarGlyph() {
+  return (
+    <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-faint">
+      <rect x="3" y="4" width="18" height="18" rx="2" />
+      <path d="M16 2v4M8 2v4M3 10h18" />
+    </svg>
+  );
+}
+
+/* ── Confirm before actions that are hard to take back ── */
+
+export function ConfirmModal({ open, title, body, confirm, danger, onConfirm, onClose }: { open: boolean; title: string; body: ReactNode; confirm: string; danger?: boolean; onConfirm: () => void; onClose: () => void }) {
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={title}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button
+            variant={danger ? "danger" : "primary"}
+            autoFocus
+            onClick={() => {
+              onConfirm();
+              onClose();
+            }}
+          >
+            {confirm}
+          </Button>
+        </>
+      }
+    >
+      <div className="text-sm leading-relaxed text-muted">{body}</div>
+    </Modal>
+  );
+}
+
+/** Button that asks first. */
+export function ConfirmButton({ title, body, confirm, danger, onConfirm, children, ...btn }: Omit<BtnProps, "onClick" | "title"> & { title: string; body: ReactNode; confirm: string; danger?: boolean; onConfirm: () => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button {...btn} onClick={() => setOpen(true)}>{children}</Button>
+      <ConfirmModal open={open} title={title} body={body} confirm={confirm} danger={danger} onConfirm={onConfirm} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
+/** Field-level message shown as you type. */
+export function FieldError({ children }: { children?: ReactNode }) {
+  if (!children) return null;
+  return <p className="anim-fade text-xs text-tone-red">{children}</p>;
+}
+
+/** Brief “Saved” tick that appears after a change and fades out. */
+export function SavedTick({ signal }: { signal: unknown }) {
+  const [show, setShow] = useState(false);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    setShow(true);
+    const t = window.setTimeout(() => setShow(false), 1400);
+    return () => window.clearTimeout(t);
+  }, [signal]);
+  return (
+    <span aria-live="polite" className={cx("inline-flex items-center gap-1 text-xs transition-opacity duration-300", show ? "text-tone-green opacity-100" : "text-faint opacity-100")}>
+      {show ? <><Check size={12} /> Saved</> : "Changes save as you go"}
+    </span>
+  );
+}
+
+/** Edge fade that tells you a row scrolls sideways. */
+export function ScrollFade({ children, className }: { children: ReactNode; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => setEdges({ left: el.scrollLeft > 4, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener("scroll", update);
+      ro.disconnect();
+    };
+  }, []);
+  return (
+    <div className="relative">
+      <div ref={ref} className={cx("overflow-x-auto", className)}>{children}</div>
+      <div aria-hidden="true" className={cx("pointer-events-none absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-bg to-transparent transition-opacity", edges.left ? "opacity-100" : "opacity-0")} />
+      <div aria-hidden="true" className={cx("pointer-events-none absolute inset-y-0 right-0 w-14 bg-gradient-to-l from-bg to-transparent transition-opacity", edges.right ? "opacity-100" : "opacity-0")} />
+    </div>
+  );
 }

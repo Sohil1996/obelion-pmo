@@ -6,8 +6,8 @@ import { ArrowLeft, ArrowRight, ExternalLink, GitBranch, Link2, Plus, Trash2, X 
 import { useStore } from "@/lib/store";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { byId, isItemOverdue, itemStage, itemTarget } from "@/lib/selectors";
-import { ITEM_PHASES, ITEM_STATUSES, ITEM_TYPES, PRIORITIES, type BacklogItem, type ItemPhase, type ItemStatus, type ItemType, type Priority } from "@/lib/types";
-import { Avatar, Button, Drawer, IconButton, InlineSelect, Input, StatusTag, Tag, Textarea, cx } from "./ui";
+import { ITEM_PHASES, ITEM_TYPES, PRIORITIES, type BacklogItem, type ItemPhase, type ItemType, type Priority } from "@/lib/types";
+import { Avatar, Button, Drawer, Hint, IconButton, InlineSelect, Input, PriorityIcon, SavedTick, StatusTag, Switch, Tag, Textarea, TypeIcon, cx } from "./ui";
 
 export function ItemDrawer({ itemId, onClose }: { itemId: string | null; onClose: () => void }) {
   const { state, actions } = useStore();
@@ -55,7 +55,8 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string | null; onClose
       label={`${it.code} ${it.title}`}
       title={
         <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
-          <StatusTag status={it.type} />
+          <span className="inline-flex items-center gap-1.5 text-text"><TypeIcon type={it.type} /> {it.type}</span>
+          <span className="text-faint">·</span>
           <span className="font-medium tabular-nums">{it.code}</span>
           <span>·</span>
           <Link href={`/projects/${p.id}`} onClick={onClose} className="hover:text-text hover:underline">{p.name}</Link>
@@ -72,7 +73,7 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string | null; onClose
           <Button variant="danger" size="sm" onClick={() => { actions.deleteItem(it.id); onClose(); }}>
             <Trash2 size={13} /> Delete
           </Button>
-          <span className="flex-1 text-right text-xs text-muted">Changes save as you go</span>
+          <span className="flex-1 text-right"><SavedTick signal={it} /></span>
         </>
       }
     >
@@ -137,10 +138,16 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string | null; onClose
 
         <dl className="grid grid-cols-[120px_minmax(0,1fr)] gap-x-2">
           <Row label="Status">
-            <InlineSelect aria-label="Status" value={it.status} onChange={(e) => set({ status: e.target.value as ItemStatus })}>
-              {ITEM_STATUSES.map((s) => <option key={s}>{s}</option>)}
-            </InlineSelect>
-            {it.status === "Blocked" && it.blockedSince && <span className="text-xs text-tone-red">since {formatDate(it.blockedSince, { year: false })}</span>}
+            <span className="flex items-center gap-2 px-1.5 text-sm">
+              <StatusTag status={it.status} />
+              <span className="text-xs text-faint">{it.status === "Blocked" ? (it.blockedSince ? `since ${formatDate(it.blockedSince, { year: false })}` : "") : "follows the phase"}</span>
+            </span>
+          </Row>
+          <Row label="Blocked">
+            <span className="flex items-center gap-2 px-1.5">
+              <Switch label="Blocked" checked={it.status === "Blocked"} onChange={(v) => set({ status: v ? "Blocked" : "In progress" })} />
+              <span className="text-xs text-muted">{it.status === "Blocked" ? "Shows on Home and in the gate checks until cleared" : "Turn on if something outside the team stops this"}</span>
+            </span>
           </Row>
           <Row label="Type">
             <InlineSelect aria-label="Type" value={it.type} onChange={(e) => set({ type: e.target.value as ItemType })}>
@@ -148,6 +155,7 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string | null; onClose
             </InlineSelect>
           </Row>
           <Row label="Priority">
+            <span className="pl-1.5"><PriorityIcon priority={it.priority} /></span>
             <InlineSelect aria-label="Priority" value={it.priority} onChange={(e) => set({ priority: e.target.value as Priority })}>
               {PRIORITIES.map((s) => <option key={s}>{s}</option>)}
             </InlineSelect>
@@ -194,12 +202,13 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string | null; onClose
 
         <section className="flex flex-col gap-2">
           <h3 className="text-[13px] font-semibold">Description</h3>
-          <Textarea value={desc} onChange={(e) => setDesc(e.target.value)} onBlur={() => desc !== it.description && set({ description: desc })} placeholder="What and why, in a few sentences" />
+          <Textarea value={desc} onChange={(e) => setDesc(e.target.value)} onBlur={() => desc !== it.description && set({ description: desc })} placeholder="What and why, in a few sentences" className="quiet-field -mx-2.5 resize-none [field-sizing:content]" />
         </section>
 
         <section className="flex flex-col gap-2">
           <h3 className="flex items-center gap-2 text-[13px] font-semibold">
             Acceptance criteria
+            <Hint text="Testable conditions that prove the item works. Every item needs at least one before its release can leave Planning." />
             {it.acceptance.length === 0 && <Tag tone="yellow">Needed before the release leaves Planning</Tag>}
           </h3>
           <ul className="flex flex-col gap-1">

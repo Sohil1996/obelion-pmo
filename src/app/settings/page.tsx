@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { Blocks, Bot, Building, GitBranch, MessageSquare, Monitor, Moon, Palette, PenTool, Play, Sparkles, Sun, Trash2, Workflow, Zap } from "lucide-react";
 import { Page } from "@/components/shell";
-import { Button, Field, IconButton, Input, PageHeader, Progress, ProjectIcon, SectionTitle, Select, StatusTag, Switch, Tabs, Tag, Textarea, cx } from "@/components/ui";
+import { Button, ConfirmButton, cx, Field, IconButton, Input, PageHeader, Progress, ProjectIcon, SectionTitle, Select, StatusTag, Switch, Tabs, Tag, Textarea } from "@/components/ui";
 import { useMe, useStore } from "@/lib/store";
 import { useTheme, type ThemePref } from "@/lib/theme";
 import { formatDateTime } from "@/lib/dates";
@@ -119,7 +119,7 @@ function Integrations() {
             <div className="flex flex-wrap items-center gap-2 text-[13px]">
               <span className="text-muted">Organisation</span><code className="rounded bg-side px-1.5">{it.github.account}</code>
               <span className="flex-1" />
-              <Button size="sm" variant="ghost" onClick={() => actions.setIntegration("github", { connected: false })}>Disconnect</Button>
+              <ConfirmButton size="sm" variant="ghost" danger title="Disconnect GitHub?" body="Every project stops syncing issues until you reconnect. Repositories and issue numbers aren't touched." confirm="Disconnect" onConfirm={() => actions.setIntegration("github", { connected: false })}>Disconnect</ConfirmButton>
             </div>
             <ul className="divide-y divide-line rounded-lg border border-line text-[13px]">
               {state.projects.map((p) => (
@@ -146,7 +146,7 @@ function Integrations() {
             <span className="text-muted">Posting to</span><code className="rounded bg-side px-1.5">{it.slack.channel}</code>
             <span className="flex-1" />
             <Button size="sm" onClick={() => toast(`Digest sent to ${it.slack.channel}`)}><Play size={12} /> Send digest now</Button>
-            <Button size="sm" variant="ghost" onClick={() => actions.setIntegration("slack", { connected: false })}>Disconnect</Button>
+            <ConfirmButton size="sm" variant="ghost" danger title="Disconnect Slack?" body="Digests and gate alerts stop posting to Slack." confirm="Disconnect" onConfirm={() => actions.setIntegration("slack", { connected: false })}>Disconnect</ConfirmButton>
           </div>
         ) : (
           <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); actions.setIntegration("slack", { connected: true, channel }); toast(`Slack connected · ${channel}`, { tone: "success" }); }}>
@@ -158,7 +158,7 @@ function Integrations() {
 
       <Card icon={<PenTool size={18} />} name="Figma" desc="Shows design files under each project's Resources and keeps links from going stale." connected={it.figma.connected}>
         {it.figma.connected ? (
-          <div className="flex items-center gap-2 text-[13px]"><span className="text-muted">Team</span><code className="rounded bg-side px-1.5">{it.figma.team}</code><span className="flex-1" /><Button size="sm" variant="ghost" onClick={() => actions.setIntegration("figma", { connected: false })}>Disconnect</Button></div>
+          <div className="flex items-center gap-2 text-[13px]"><span className="text-muted">Team</span><code className="rounded bg-side px-1.5">{it.figma.team}</code><span className="flex-1" /><ConfirmButton size="sm" variant="ghost" danger title="Disconnect Figma?" body="Design links stay, but previews stop loading." confirm="Disconnect" onConfirm={() => actions.setIntegration("figma", { connected: false })}>Disconnect</ConfirmButton></div>
         ) : (
           <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); actions.setIntegration("figma", { connected: true, team }); toast("Figma connected", { tone: "success" }); }}>
             <Field label="Figma team">{(id) => <Input id={id} value={team} onChange={(e) => setTeam(e.target.value)} placeholder="Team name" className="w-56" />}</Field>

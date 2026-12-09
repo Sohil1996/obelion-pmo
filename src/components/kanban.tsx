@@ -5,7 +5,7 @@ import { GitBranch, Link2, MessageSquare } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { byId, isItemOverdue } from "@/lib/selectors";
 import type { BacklogItem } from "@/lib/types";
-import { Avatar, ProjectIcon, StatusTag, Tag, cx } from "./ui";
+import { Avatar, PriorityIcon, ProjectIcon, ScrollFade, SignalTag, Tip, TypeIcon, cx } from "./ui";
 
 export interface Lane {
   id: string;
@@ -21,8 +21,8 @@ export function Kanban({ lanes, onMove, onOpen, showProject }: { lanes: Lane[]; 
   const [dragging, setDragging] = useState<string | null>(null);
 
   return (
-    <div className="-mx-1 overflow-x-auto pb-2">
-      <div className="flex min-w-max items-start gap-3 px-1">
+    <ScrollFade className="-mx-1 pb-2">
+      <div className="grid auto-cols-[minmax(228px,1fr)] grid-flow-col items-start gap-2.5 px-1">
         {lanes.map((lane) => (
           <section
             key={lane.id}
@@ -40,7 +40,7 @@ export function Kanban({ lanes, onMove, onOpen, showProject }: { lanes: Lane[]; 
               setOver(null);
               setDragging(null);
             }}
-            className={cx("flex w-[264px] shrink-0 flex-col gap-1.5 rounded-lg p-1 transition-colors duration-150", over === lane.id && "bg-hover")}
+            className={cx("flex min-w-0 flex-col gap-1.5 rounded-lg p-1 transition-colors duration-150", over === lane.id && "bg-hover")}
           >
             <div className="flex items-center gap-2 px-1 py-1">
               <div className="min-w-0 flex-1 truncate text-[13px] font-medium text-muted">{lane.label}</div>
@@ -67,25 +67,29 @@ export function Kanban({ lanes, onMove, onOpen, showProject }: { lanes: Lane[]; 
                   className={cx(
                     "group flex cursor-pointer flex-col gap-2 rounded-md border border-line bg-bg p-2.5 text-left shadow-[0_1px_2px_rgba(15,15,15,0.04)] transition-colors hover:bg-side active:cursor-grabbing",
                     dragging === it.id && "rotate-[1.5deg] opacity-60",
-                    it.status === "Blocked" && "border-l-2 border-l-fill-red",
                   )}
                 >
-                  <div className="text-sm font-medium leading-snug">{it.title}</div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <StatusTag status={it.type} className="h-5 px-1.5 text-[11px]" />
-                    {it.priority === "Critical" || it.priority === "High" ? <StatusTag status={it.priority} className="h-5 px-1.5 text-[11px]" /> : null}
-                    {it.status === "Blocked" && <Tag tone="red" className="h-5 px-1.5 text-[11px]">Blocked</Tag>}
-                    {late && <Tag tone="orange" className="h-5 px-1.5 text-[11px]">Overdue</Tag>}
+                  <div className="flex items-start gap-1.5 text-sm font-medium leading-snug">
+                    <span className="mt-[3px]"><TypeIcon type={it.type} size={13} /></span>
+                    <span className="min-w-0 flex-1">{it.title}</span>
                   </div>
-                  <div className="flex items-center gap-2 text-xs text-muted">
-                    {showProject && p && <ProjectIcon letter={p.letter} tone={p.tone} size={16} />}
-                    <span className="tabular-nums">{it.code}</span>
-                    {rel && <span>· v{rel.version}</span>}
+                  {(it.status === "Blocked" || late) && (
+                    <div><SignalTag blocked={it.status === "Blocked"} overdue={late} /></div>
+                  )}
+                  <div className="flex items-center gap-2 whitespace-nowrap text-xs text-muted">
+                    {showProject && p && (
+                      <Tip text={p.name}>
+                        <ProjectIcon letter={p.letter} tone={p.tone} size={16} />
+                      </Tip>
+                    )}
+                    <span className="tabular-nums" title={rel ? `${it.code} · release v${rel.version}` : it.code}>{it.code}</span>
+                    {rel && !showProject && <span>· v{rel.version}</span>}
                     <span className="flex-1" />
-                    {it.github && <span className="flex items-center gap-0.5" title={`GitHub #${it.github.number}`}><GitBranch size={11} />{it.github.number}</span>}
-                    {it.dependsOn.length > 0 && <Link2 size={11} aria-label="Has dependencies" />}
-                    {it.comments.length > 0 && <span className="flex items-center gap-0.5"><MessageSquare size={11} />{it.comments.length}</span>}
-                    {owner && <Avatar name={owner.name} tone={owner.tone} size={18} />}
+                    {it.github && <span className="flex items-center gap-0.5" title={`GitHub issue #${it.github.number} · ${it.github.state}`}><GitBranch size={11} />{it.github.number}</span>}
+                    {it.dependsOn.length > 0 && <span title={`Depends on ${it.dependsOn.length} item${it.dependsOn.length > 1 ? "s" : ""}`}><Link2 size={11} aria-label="Has dependencies" /></span>}
+                    {it.comments.length > 0 && <span className="flex items-center gap-0.5" title={`${it.comments.length} comments`}><MessageSquare size={11} />{it.comments.length}</span>}
+                    <PriorityIcon priority={it.priority} />
+                    {owner && <Avatar name={owner.name} tone={owner.tone} size={20} />}
                   </div>
                 </article>
               );
@@ -94,6 +98,6 @@ export function Kanban({ lanes, onMove, onOpen, showProject }: { lanes: Lane[]; 
           </section>
         ))}
       </div>
-    </div>
+    </ScrollFade>
   );
 }

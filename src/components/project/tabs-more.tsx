@@ -6,7 +6,7 @@ import { useStore } from "@/lib/store";
 import { formatDate, formatDateTime, relative, todayISO } from "@/lib/dates";
 import { byId, milestoneState, raidScore, selfApprovalRoles, workload } from "@/lib/selectors";
 import { ITEM_PHASES, PROBABILITIES, RACI_DUTY, RACI_ROLES, RAID_TYPES, SEVERITIES, type Environment, type ItemPhase, type Project, type RaidEntry, type Stakeholder } from "@/lib/types";
-import { Avatar, Button, Checkbox, Chip, EmptyState, Field, IconButton, InlineSelect, Input, Modal, SectionTitle, Select, StatusTag, Switch, Tag, Textarea, cx } from "../ui";
+import { Avatar, Button, Checkbox, Chip, ConfirmButton, cx, DateInput, EmptyState, Field, Hint, IconButton, InlineSelect, Input, Modal, SectionTitle, Select, StatusTag, Switch, Tag, Textarea } from "../ui";
 import { downloadCsv } from "./backlog";
 
 /* ── Roadmap (milestones) ─────────────────────── */
@@ -31,7 +31,7 @@ export function RoadmapTab({ project }: { project: Project }) {
           }}
         >
           <Field label="New milestone">{(id) => <Input id={id} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Governance live" className="w-64" />}</Field>
-          <Field label="Date">{(id) => <Input id={id} type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-40" />}</Field>
+          <Field label="Date">{() => <DateInput label="Date" value={date} onChange={setDate} className="w-44" />}</Field>
           <Button type="submit" variant="primary" disabled={!title.trim()}><Plus size={14} /> Add</Button>
         </form>
         <Button variant="ghost" size="sm" onClick={() => downloadCsv(`${project.name} roadmap.csv`, [["Milestone", "Date", "State", "Releases"], ...list.map((m) => [m.title, m.date, milestoneState(m, today), state.releases.filter((r) => r.milestoneId === m.id).map((r) => `v${r.version}`).join(" ")])])}>
@@ -91,12 +91,17 @@ export function RaidTab({ project }: { project: Project }) {
             <Chip on={type === "all"} onClick={() => setType("all")}>All {all.length}</Chip>
             {RAID_TYPES.map((t) => <Chip key={t} on={type === t} onClick={() => setType(t)}>{t}s {all.filter((r) => r.type === t).length}</Chip>)}
             <label className="ml-2 flex items-center gap-2 text-[13px] text-muted"><input type="checkbox" checked={hideClosed} onChange={(e) => setHideClosed(e.target.checked)} className="accent-[var(--accent)]" /> Hide closed</label>
+            <Hint term="raid" />
             <span className="flex-1" />
-            <Button variant="primary" onClick={() => { setF(blank()); setOpen(true); }}><Plus size={14} /> Log entry</Button>
+            <Button onClick={() => { setF(blank()); setOpen(true); }}><Plus size={14} /> Log entry</Button>
           </div>
           {cell && <div className="text-[13px] text-muted">Showing {cell.s} severity × {cell.p} · <button type="button" className="text-link hover:underline" onClick={() => setCell(null)}>Clear</button></div>}
           {shown.length === 0 ? (
-            <EmptyState title="Nothing logged here" body="Log risks, assumptions, issues and dependencies so they show up in reviews and stakeholder reports." />
+            all.length ? (
+              <EmptyState title="Nothing matches these filters" body="Try another type, or show closed entries." action={<Button onClick={() => { setType("all"); setCell(null); setHideClosed(false); }}>Clear filters</Button>} />
+            ) : (
+              <EmptyState title="Nothing logged here" body="Log risks, assumptions, issues and dependencies so they show up in reviews and stakeholder reports." />
+            )
           ) : (
             <ul className="stagger flex flex-col gap-2">
               {shown.map((r) => {
@@ -188,7 +193,7 @@ export function PeopleTab({ project }: { project: Project }) {
   return (
     <div className="flex flex-col gap-8">
       <section className="flex flex-col gap-3">
-        <SectionTitle hint={`${RACI_ROLES.filter((r) => project.roles[r]).length} of ${RACI_ROLES.length} assigned`}>Gate roles</SectionTitle>
+        <SectionTitle hint={<span className="inline-flex items-center gap-1">{RACI_ROLES.filter((r) => project.roles[r]).length} of {RACI_ROLES.length} assigned <Hint term="gate-keeper" /></span>}>Gate roles</SectionTitle>
         <ul className="divide-y divide-line rounded-lg border border-line">
           {RACI_ROLES.map((r) => (
             <li key={r} className="flex flex-wrap items-center gap-3 px-4 py-3">
@@ -331,7 +336,7 @@ export function SetupTab({ project }: { project: Project }) {
                 <span className="text-muted">Last sync {project.github.lastSync ? formatDateTime(project.github.lastSync) : "never"}</span>
                 <span className="flex-1" />
                 <Button size="sm" onClick={() => actions.syncGithub(project.id)}><RefreshCw size={13} /> Sync now</Button>
-                <Button size="sm" variant="ghost" onClick={() => actions.updateProject(project.id, { github: { ...project.github, connected: false } })}><Unplug size={13} /> Disconnect</Button>
+                <ConfirmButton size="sm" variant="ghost" danger title={`Disconnect ${project.github.repo}?`} body="Items keep their issue numbers, but nothing syncs and no new issues are created until you reconnect. The repository itself isn't touched." confirm="Disconnect" onConfirm={() => actions.updateProject(project.id, { github: { ...project.github, connected: false } })}><Unplug size={13} /> Disconnect</ConfirmButton>
               </div>
             )}
           </div>

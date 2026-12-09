@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useListKeys } from "@/lib/hooks";
 import { CornerDownRight, Gavel, Lock, Plus, Search } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { formatDate } from "@/lib/dates";
@@ -19,6 +20,8 @@ export function DecisionLog({ projectId, focusId }: { projectId?: string; focusI
   const all = useMemo(() => state.decisions.filter((d) => !projectId || d.projectId === projectId).sort((a, b) => b.number - a.number), [state.decisions, projectId]);
   const shown = all.filter((d) => (source === "all" || d.source === source) && (showSuperseded || !d.supersededBy) && (!q || `${d.title} ${d.rationale}`.toLowerCase().includes(q.toLowerCase())));
 
+  const noop = useCallback(() => {}, []);
+  const { cursor } = useListKeys(shown, noop);
   useEffect(() => {
     if (focusId) document.getElementById(`dec-${focusId}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [focusId]);
@@ -52,17 +55,21 @@ export function DecisionLog({ projectId, focusId }: { projectId?: string; focusI
       </p>
 
       {shown.length === 0 ? (
-        <EmptyState icon={<Gavel size={22} />} title="No decisions here yet" body="Record the calls that shape the work, with the alternatives you considered. Gate approvals are recorded automatically." />
+        all.length ? (
+          <EmptyState icon={<Gavel size={22} />} title="No decisions match" body={q ? `Nothing matches “${q}” with these filters.` : "Try another source filter."} action={<Button onClick={() => { setQ(""); setSource("all"); setShowSuperseded(true); }}>Clear filters</Button>} />
+        ) : (
+          <EmptyState icon={<Gavel size={22} />} title="No decisions here yet" body="Record the calls that shape the work, with the alternatives you considered. Gate approvals are recorded automatically." />
+        )
       ) : (
         <ol className="stagger flex flex-col gap-3">
-          {shown.map((d) => {
+          {shown.map((d, idx) => {
             const u = byId(state.users, d.decidedBy);
             const p = byId(state.projects, d.projectId);
             const rel = byId(state.releases, d.releaseId);
             const sup = byId(state.decisions, d.supersedes);
             const by = byId(state.decisions, d.supersededBy);
             return (
-              <li key={d.id} id={`dec-${d.id}`} className={cx("rounded-lg border border-line p-4 transition-colors", d.supersededBy && "bg-side/60", focusId === d.id && "ring-2 ring-accent/40")}>
+              <li key={d.id} id={`dec-${d.id}`} data-row-index={idx} className={cx("rounded-lg border border-line p-4 transition-colors", d.supersededBy && "bg-side/60", focusId === d.id && "ring-2 ring-accent/40", cursor === idx && "border-faint bg-hover")}>
                 <div className="flex flex-wrap items-start gap-2">
                   <span className="mt-0.5 text-[13px] font-semibold tabular-nums text-muted">#{d.number}</span>
                   <h3 className={cx("min-w-[200px] flex-1 text-[15px] font-medium", d.supersededBy && "text-muted line-through decoration-faint")}>{d.title}</h3>

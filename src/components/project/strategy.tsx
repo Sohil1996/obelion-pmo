@@ -5,7 +5,7 @@ import { ChevronRight, Plus, Trash2, UserRound, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { fmtKpi, kpiGapLabel, kpiOnTarget, kpiProgress, traceability } from "@/lib/selectors";
 import type { Kpi, Project } from "@/lib/types";
-import { Button, Field, IconButton, Input, Modal, Progress, SectionTitle, Select, Tag, Textarea, cx } from "../ui";
+import { Button, Field, Hint, IconButton, Input, Modal, Progress, SectionTitle, Select, Tag, Textarea, cx } from "../ui";
 
 export function StrategyTab({ project, openItem }: { project: Project; openItem: (id: string) => void }) {
   const { state, actions } = useStore();
@@ -37,12 +37,13 @@ export function StrategyTab({ project, openItem }: { project: Project; openItem:
           onChange={(e) => setVision(e.target.value)}
           onBlur={() => vision !== project.vision && actions.updateProject(project.id, { vision }, true)}
           placeholder="Who is this for, what changes for them, and how will you know? Two or three sentences."
-          className="min-h-[84px] border-transparent bg-callout text-[15px] hover:border-line"
+          aria-label="Vision"
+          className="quiet-field -mx-2.5 min-h-[72px] resize-none text-[15px] [field-sizing:content]"
         />
       </section>
 
       <section className="flex flex-col gap-3">
-        <SectionTitle hint={`${coverage}% of items trace to a KPI`}>The chain</SectionTitle>
+        <SectionTitle hint={<span className="inline-flex items-center gap-1">{coverage}% of items trace to a KPI <Hint term="chain" /></span>}>The chain</SectionTitle>
         <ol className="flex flex-wrap items-stretch gap-1.5">
           {chain.map((c, i) => (
             <li key={c.label} className="flex items-center gap-1.5">
@@ -150,7 +151,7 @@ function KpiCard({ k }: { k: Kpi }) {
       <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
         <label className="flex items-center gap-1.5">
           <span className="sr-only">Current value</span>
-          <input type="number" step="any" value={k.current} onChange={(e) => actions.updateKpi(k.id, { current: Number(e.target.value) })} className="h-7 w-20 rounded border border-line bg-bg px-2 text-sm text-text focus:border-accent focus:outline-none" />
+          <input type="number" step="any" aria-label={`${k.name} current value`} title="Click to update the measured value" value={k.current} onChange={(e) => actions.updateKpi(k.id, { current: Number(e.target.value) })} className="quiet-field h-7 w-20 rounded border px-1.5 text-sm font-semibold tabular-nums text-text focus:outline-none" />
         </label>
         <span>
           of {fmtKpi(k.target, k.unit)} · {k.direction === "lower" ? "↓ lower" : "↑ higher"} is better

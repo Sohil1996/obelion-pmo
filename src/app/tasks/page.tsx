@@ -5,7 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Columns3, Download, List, Plus } from "lucide-react";
 import { Page } from "@/components/shell";
 import { downloadCsv } from "@/components/project/backlog";
-import { Avatar, Button, Checkbox, Chip, EmptyState, Field, InlineSelect, Input, Modal, PageHeader, Segmented, Select, StatusTag, Tabs, cx } from "@/components/ui";
+import { Avatar, Button, Checkbox, Chip, cx, DateInput, EmptyState, Field, InlineSelect, Input, Modal, PageHeader, PriorityIcon, Segmented, Select, StatusTag } from "@/components/ui";
+import { usePersistentState } from "@/lib/hooks";
 import { useMe, useStore } from "@/lib/store";
 import { daysBetween, formatDate, lateLabel, monthShort, parseISO, toISO, todayISO } from "@/lib/dates";
 import { byId, isTaskOverdue } from "@/lib/selectors";
@@ -18,9 +19,11 @@ export default function TasksPage() {
   const { state } = useStore();
   const me = useMe();
   const today = todayISO();
-  const [scope, setScope] = useState<"me" | "team">("me");
-  const [view, setView] = useState<View>("list");
-  const [filter, setFilter] = useState<Filter>("open");
+  const [prefs, setPrefs] = usePersistentState<{ scope: "me" | "team"; view: View; filter: Filter }>("obelion-pmo:filters:tasks", { scope: "me", view: "list", filter: "open" });
+  const { scope, view, filter } = prefs;
+  const setScope = (v: "me" | "team") => setPrefs((x) => ({ ...x, scope: v }));
+  const setView = (v: View) => setPrefs((x) => ({ ...x, view: v }));
+  const setFilter = (v: Filter) => setPrefs((x) => ({ ...x, filter: v }));
   const [editing, setEditing] = useState<Task | null>(null);
   const [creating, setCreating] = useState<Partial<Task> | null>(null);
 
@@ -58,10 +61,10 @@ export default function TasksPage() {
       />
 
       <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-end gap-x-4 gap-y-2 border-b border-line">
-          <Tabs<View> label="View" className="border-b-0" value={view} onChange={setView} tabs={[{ id: "list", label: "List", icon: <List size={15} /> }, { id: "board", label: "Board", icon: <Columns3 size={15} /> }, { id: "calendar", label: "Calendar", icon: <CalendarDays size={15} /> }]} />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Segmented<View> label="View" value={view} onChange={setView} options={[{ id: "list", label: <><List size={14} /> List</> }, { id: "board", label: <><Columns3 size={14} /> Board</> }, { id: "calendar", label: <><CalendarDays size={14} /> Calendar</> }]} />
           <div className="flex-1" />
-          <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-2">
+          <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
             {(Object.keys(label) as Filter[]).map((k) => (
               <Chip key={k} on={filter === k} onClick={() => setFilter(k)}>{label[k]} {counts[k]}</Chip>
             ))}
@@ -102,7 +105,7 @@ function Due({ t }: { t: Task }) {
 
 function ListView({ tasks, onEdit, onAdd, team }: { tasks: Task[]; onEdit: (t: Task) => void; onAdd: () => void; team: boolean }) {
   const { state, actions } = useStore();
-  if (!tasks.length) return <EmptyState title="Nothing here" body="Try another filter, or add a task." action={<Button onClick={onAdd}>New task</Button>} />;
+  if (!tasks.length) return <EmptyState title="No tasks match this filter" body="Pick another filter above, or add a task." action={<Button onClick={onAdd}>New task</Button>} />;
   return (
     <ul className="stagger flex flex-col">
       {tasks.map((t) => {
@@ -113,7 +116,7 @@ function ListView({ tasks, onEdit, onAdd, team }: { tasks: Task[]; onEdit: (t: T
           <li key={t.id} className="group flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2.5">
             <Checkbox checked={done} onChange={() => actions.updateTask(t.id, { status: done ? "Pending" : "Done" })} label={`Mark “${t.title}” done`} />
             <button type="button" onClick={() => onEdit(t)} className={cx("min-w-[200px] flex-1 text-left text-sm font-medium transition-colors hover:underline", done && "text-muted line-through")}>{t.title}</button>
-            <StatusTag status={t.priority} />
+            <PriorityIcon priority={t.priority} showLabel />
             {p ? <Link href={`/projects/${p.id}`} className="w-40 truncate text-[13px] text-muted hover:text-text">{p.name}</Link> : <span className="w-40 text-[13px] text-faint">No project</span>}
             {team && u && <span className="flex w-28 items-center gap-1.5 text-[13px]"><Avatar name={u.name} tone={u.tone} size={18} />{u.name.split(" ")[0]}</span>}
             <InlineSelect aria-label="Status" value={t.status} onChange={(e) => actions.updateTask(t.id, { status: e.target.value as TaskStatus })} className="w-28 text-[13px]">
@@ -149,7 +152,7 @@ function BoardView({ tasks, onEdit }: { tasks: Task[]; onEdit: (t: Task) => void
                 <div className="text-sm font-medium">{t.title}</div>
                 <div className="flex items-center gap-2 text-xs text-muted">
                   <span className="flex-1 truncate">{byId(state.projects, t.projectId)?.name ?? "No project"}</span>
-                  <StatusTag status={t.priority} className="h-5 px-1.5 text-[11px]" />
+                  <PriorityIcon priority={t.priority} />
                 </div>
                 <div className="text-xs"><Due t={t} /></div>
               </article>
@@ -242,7 +245,7 @@ function TaskModal({ open, onClose, task, defaults }: { open: boolean; onClose: 
           <Field label="Project">{(id) => <Select id={id} value={f.projectId ?? ""} onChange={(e) => setF({ ...f, projectId: e.target.value || null })}><option value="">No project</option>{state.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>}</Field>
           <Field label="Assignee">{(id) => <Select id={id} value={f.assigneeId} onChange={(e) => setF({ ...f, assigneeId: e.target.value })}>{state.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select>}</Field>
           <Field label="Priority">{(id) => <Select id={id} value={f.priority} onChange={(e) => setF({ ...f, priority: e.target.value as Task["priority"] })}>{PRIORITIES.map((s) => <option key={s}>{s}</option>)}</Select>}</Field>
-          <Field label="Due date">{(id) => <Input id={id} type="date" value={f.due} onChange={(e) => setF({ ...f, due: e.target.value })} />}</Field>
+          <Field label="Due date">{() => <DateInput label="Due date" value={f.due} onChange={(v) => setF({ ...f, due: v })} />}</Field>
           <Field label="Status">{(id) => <Select id={id} value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as TaskStatus })}>{TASK_STATUSES.map((s) => <option key={s}>{s}</option>)}</Select>}</Field>
         </div>
         <button type="submit" hidden />

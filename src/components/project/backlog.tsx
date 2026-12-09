@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Bookmark, Download, GitBranch, Plus, Search, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Bookmark, Download, GitBranch, Plus, Search, SearchX, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { byId, isItemOverdue, itemStage } from "@/lib/selectors";
-import { ITEM_PHASES, ITEM_STATUSES, ITEM_TYPES, type BacklogItem, type ItemPhase, type ItemType, type Project } from "@/lib/types";
-import { Avatar, Button, Chip, EmptyState, IconButton, Input, Segmented, Select, StatusTag, Tag, cx } from "../ui";
+import { ITEM_PHASES, ITEM_STATUSES, ITEM_TYPES, PRIORITIES, type BacklogItem, type ItemPhase, type ItemType, type Priority, type Project } from "@/lib/types";
+import { useListKeys, usePersistentState } from "@/lib/hooks";
+import { Avatar, Button, Checkbox, Chip, EmptyState, IconButton, Input, PriorityIcon, Segmented, Select, SignalTag, Tip, TypeIcon, cx } from "../ui";
 
 type Filters = { phase: ItemPhase | "all"; type: ItemType | "all"; status: string; owner: string; q: string };
 const EMPTY: Filters = { phase: "all", type: "all", status: "all", owner: "all", q: "" };
@@ -22,8 +23,11 @@ export function downloadCsv(name: string, rows: (string | number | null | undefi
 
 export function BacklogTab({ project, openItem, initial }: { project: Project; openItem: (id: string) => void; initial?: Partial<Filters> }) {
   const { state, actions } = useStore();
-  const [f, setF] = useState<Filters>({ ...EMPTY, ...initial });
-  const [group, setGroup] = useState<"none" | "epic">("epic");
+  const hasInitial = !!initial && Object.keys(initial).length > 0;
+  const [f, setF] = usePersistentState<Filters>(`obelion-pmo:filters:backlog:${project.id}`, { ...EMPTY, ...initial }, { skipRestore: hasInitial });
+  const [group, setGroup] = usePersistentState<"none" | "epic">(`obelion-pmo:group:backlog`, "epic");
+  const [selected, setSelected] = useState<string[]>([]);
+  const toggle = useCallback((id: string) => setSelected((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id])), []);
   const [quick, setQuick] = useState("");
   const [quickType, setQuickType] = useState<ItemType>("Feature");
   const viewsKey = `obelion-pmo:views:${project.id}`;
@@ -56,6 +60,9 @@ export function BacklogTab({ project, openItem, initial }: { project: Project; o
   const shown = work.filter(match);
   const active = JSON.stringify(f) !== JSON.stringify(EMPTY);
 
+  const ordered = group === "epic" ? [...epics.flatMap((e) => shown.filter((i) => i.epicId === e.id)), ...shown.filter((i) => !i.epicId)] : shown;
+  const indexOf = (id: string) => ordered.findIndex((x) => x.id === id);
+  const { cursor } = useListKeys(ordered, openItem, toggle);
   const groups: { id: string; title: string; items: BacklogItem[] }[] =
     group === "epic"
       ? [...epics.map((e) => ({ id: e.id, title: e.title, items: shown.filter((i) => i.epicId === e.id) })), { id: "none", title: "No epic", items: shown.filter((i) => !i.epicId) }].filter((g) => g.items.length)
@@ -106,6 +113,7 @@ export function BacklogTab({ project, openItem, initial }: { project: Project; o
 
       <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
         <span className="tabular-nums">Showing {shown.length} of {work.length}</span>
+        <span className="hidden text-xs text-faint md:inline">· ↑↓ to move, Enter to open, x to select</span>
         {active && (
           <>
             <button type="button" className="text-link hover:underline" onClick={() => setF(EMPTY)}>Clear filters</button>
@@ -130,14 +138,45 @@ export function BacklogTab({ project, openItem, initial }: { project: Project; o
       </div>
 
       {shown.length === 0 ? (
-        <EmptyState title={work.length ? "No items match" : "The backlog is empty"} body={work.length ? "Change or clear the filters." : "Add the first item below, or paste kickoff notes into Copilot to draft several at once."} />
+        <EmptyState
+          icon={work.length ? <SearchX size={22} /> : undefined}
+          title={work.length ? "No items match these filters" : "The backlog is empty"}
+          body={work.length ? `Nothing in ${project.name} matches${f.q ? ` “${f.q}”` : ""} with the filters you've set.` : "Add the first item below, or paste kickoff notes into Copilot to draft several at once."}
+          action={work.length ? <Button onClick={() => setF(EMPTY)}>Clear filters</Button> : undefined}
+        />
       ) : (
         <div className="flex flex-col gap-5">
+          {selected.length > 0 && (
+            <div className="anim-enter sticky top-14 z-10 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-bg px-3 py-2 shadow-pop">
+              <span className="text-[13px] font-medium">{selected.length} selected</span>
+              <span className="h-4 w-px bg-line" />
+              <Select aria-label="Move selected to phase" value="" onChange={(e) => { if (e.target.value) { actions.bulkUpdateItems(selected, { phase: e.target.value as ItemPhase }); setSelected([]); } }} className="h-7 w-auto text-[13px]">
+                <option value="">Phase…</option>
+                {ITEM_PHASES.map((p) => <option key={p}>{p}</option>)}
+              </Select>
+              <Select aria-label="Assign selected" value="" onChange={(e) => { if (e.target.value) { actions.bulkUpdateItems(selected, { ownerId: e.target.value === "none" ? null : e.target.value }); setSelected([]); } }} className="h-7 w-auto text-[13px]">
+                <option value="">Owner…</option>
+                <option value="none">Nobody</option>
+                {state.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+              </Select>
+              <Select aria-label="Move selected to release" value="" onChange={(e) => { if (e.target.value) { actions.bulkUpdateItems(selected, { releaseId: e.target.value === "none" ? null : e.target.value }); setSelected([]); } }} className="h-7 w-auto text-[13px]">
+                <option value="">Release…</option>
+                <option value="none">Unplanned</option>
+                {state.releases.filter((r) => r.projectId === project.id).map((r) => <option key={r.id} value={r.id}>v{r.version} · {r.name}</option>)}
+              </Select>
+              <Select aria-label="Set priority" value="" onChange={(e) => { if (e.target.value) { actions.bulkUpdateItems(selected, { priority: e.target.value as Priority }); setSelected([]); } }} className="h-7 w-auto text-[13px]">
+                <option value="">Priority…</option>
+                {PRIORITIES.map((p) => <option key={p}>{p}</option>)}
+              </Select>
+              <span className="flex-1" />
+              <Button size="sm" variant="ghost" onClick={() => setSelected([])}>Clear</Button>
+            </div>
+          )}
           {groups.map((g) => (
             <div key={g.id} className="flex flex-col">
               {g.title && (
                 <button type="button" onClick={() => g.id !== "none" && openItem(g.id)} className="mb-1 flex items-center gap-2 self-start rounded px-1 text-left text-[13px] font-semibold hover:bg-hover">
-                  <StatusTag status="Epic" className="h-5 px-1.5 text-[11px]" />
+                  <TypeIcon type="Epic" />
                   {g.title}
                   <span className="font-normal text-muted">{g.items.length}</span>
                 </button>
@@ -146,6 +185,17 @@ export function BacklogTab({ project, openItem, initial }: { project: Project; o
                 <table className="data-table min-w-[820px]">
                   <thead>
                     <tr>
+                      <th scope="col" style={{ width: 36 }}>
+                        <Checkbox
+                          label="Select all in group"
+                          checked={g.items.every((i) => selected.includes(i.id))}
+                          onChange={() => {
+                            const ids = g.items.map((i) => i.id);
+                            const all = ids.every((id) => selected.includes(id));
+                            setSelected((x) => (all ? x.filter((y) => !ids.includes(y)) : [...new Set([...x, ...ids])]));
+                          }}
+                        />
+                      </th>
                       <th scope="col" style={{ width: "40%" }}>Item</th>
                       <th scope="col" style={{ width: "16%" }}>Phase</th>
                       <th scope="col" style={{ width: "10%" }}>Priority</th>
@@ -159,24 +209,26 @@ export function BacklogTab({ project, openItem, initial }: { project: Project; o
                       const owner = byId(state.users, i.ownerId);
                       const rel = byId(state.releases, i.releaseId);
                       return (
-                        <tr key={i.id} className="row-link" onClick={() => openItem(i.id)}>
+                        <tr key={i.id} data-row-index={indexOf(i.id)} className={cx("row-link", cursor === indexOf(i.id) && "row-focus", selected.includes(i.id) && "bg-hover")} onClick={() => openItem(i.id)}>
+                          <td onClick={(e) => e.stopPropagation()}>
+                            <Checkbox label={`Select ${i.code}`} checked={selected.includes(i.id)} onChange={() => toggle(i.id)} />
+                          </td>
                           <td>
                             <div className="flex items-center gap-2">
-                              <StatusTag status={i.type} className="h-5 px-1.5 text-[11px]" />
+                              <TypeIcon type={i.type} />
                               <span className="font-medium">{i.title}</span>
+                              <SignalTag blocked={i.status === "Blocked"} overdue={isItemOverdue(state, i)} />
                             </div>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 pl-[22px] text-xs text-muted">
                               <span className="tabular-nums">{i.code}</span>
-                              {i.status === "Blocked" && <Tag tone="red" className="h-[18px] px-1.5 text-[11px]">Blocked</Tag>}
-                              {isItemOverdue(state, i) && <Tag tone="orange" className="h-[18px] px-1.5 text-[11px]">Overdue</Tag>}
                               {i.acceptance.length === 0 && <span title="No acceptance criteria">· no criteria</span>}
                               {i.source === "Client request" && <span>· client request</span>}
                             </div>
                           </td>
                           <td className="text-[13px]">{itemStage(state, i)}</td>
-                          <td><StatusTag status={i.priority} /></td>
+                          <td><PriorityIcon priority={i.priority} showLabel /></td>
                           <td className="text-[13px]">{rel ? `v${rel.version}` : <span className="text-muted">—</span>}</td>
-                          <td>{owner ? <span className="flex items-center gap-1.5 text-[13px]"><Avatar name={owner.name} tone={owner.tone} size={20} />{owner.name.split(" ")[0]}</span> : <span className="text-muted">—</span>}</td>
+                          <td>{owner ? <Tip text={owner.name}><span className="flex items-center gap-1.5 text-[13px]"><Avatar name={owner.name} tone={owner.tone} size={20} />{owner.name.split(" ")[0]}</span></Tip> : <span className="text-muted">—</span>}</td>
                           <td className="text-[13px]">
                             {i.github ? (
                               <span className={cx("inline-flex items-center gap-1", i.github.state === "closed" ? "text-tone-green" : "text-muted")}><GitBranch size={12} />#{i.github.number} {i.github.state}</span>

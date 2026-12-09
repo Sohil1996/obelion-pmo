@@ -101,10 +101,7 @@ function ProjectView() {
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px]">
           <StatusTag status={project.status} />
           {client && <Link href={`/clients/${client.id}`} className="text-muted hover:text-text">{client.name}</Link>}
-          {lead && <span className="flex items-center gap-1.5 text-muted"><Avatar name={lead.name} tone={lead.tone} size={18} />{lead.name}</span>}
-          <span className="flex items-center gap-1.5 text-muted" title="Average of: items not overdue, not blocked, KPIs on target, gate roles filled">
-            Health <Tag tone={healthTone(st.health)}>{st.health}%</Tag>
-          </span>
+          {lead && <span className="flex items-center gap-1.5 text-muted" title="Project lead"><Avatar name={lead.name} tone={lead.tone} size={20} />{lead.name}</span>}
           {rel && (
             <button type="button" onClick={() => go("releases", `release=${rel.id}`)} className="text-muted hover:text-text">
               Next: v{rel.version} · {rel.phase} · {formatDate(rel.targetDate)}

@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { AlertTriangle, ArrowRight, CheckCircle2, ChevronDown, Sparkles, Zap } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { AlertTriangle, ArrowRight, Check, CheckCircle2, ChevronDown, ChevronRight, Sparkles, X, Zap } from "lucide-react";
 import { Page, useShell } from "@/components/shell";
-import { Avatar, Button, Callout, EmptyState, Progress, ProjectIcon, SectionTitle, Segmented, Select, StatusTag, Tabs, Tag, cx } from "@/components/ui";
+import { Avatar, Button, ConfirmButton, cx, EmptyState, Hint, IconButton, PriorityIcon, Progress, ProjectIcon, SectionTitle, Segmented, Select, StatusTag, Tabs, Tag, TypeIcon } from "@/components/ui";
 import { useMe, useStore } from "@/lib/store";
-import { briefing } from "@/lib/copilot";
+import { briefingLines } from "@/lib/copilot";
 import { formatDateTime, monthShort, parseISO, relative, todayISO } from "@/lib/dates";
 import { byId, driftRadar, fmtKpi, kpiGapLabel, kpiOnTarget, kpiProgress, milestoneState, needsYou, rolesHeldBy, selfApprovalRoles, type NeedKind } from "@/lib/selectors";
 import { ITEM_TYPES, RACI_ROLES, type ItemType } from "@/lib/types";
@@ -31,7 +31,7 @@ export default function HomePage() {
   const drift = driftRadar(state, today).filter((d) => myProjects.some((p) => p.id === d.release.projectId)).slice(0, 4);
   const kpisOff = state.kpis.filter((k) => myProjects.some((p) => p.id === k.projectId) && !kpiOnTarget(k));
   const milestones = state.milestones.filter((m) => myProjects.some((p) => p.id === m.projectId) && !m.done).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 5);
-  const brief = useMemo(() => briefing(state, me.id), [state, me.id]);
+  const brief = useMemo(() => briefingLines(state, me.id), [state, me.id]);
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
@@ -50,6 +50,8 @@ export default function HomePage() {
 
       <QuickCapture />
 
+      <GettingStarted />
+
       <section className="rounded-lg bg-callout">
         <button type="button" onClick={() => setBriefOpen((o) => !o)} aria-expanded={briefOpen} className="flex w-full items-center gap-2 px-4 py-3 text-left">
           <Sparkles size={15} className="text-muted" />
@@ -59,29 +61,36 @@ export default function HomePage() {
         </button>
         <div className={cx("grid transition-[grid-template-rows] duration-200 ease-out", briefOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
           <div className="overflow-hidden">
-            <div className="flex flex-col gap-3 px-4 pb-4">
-              <div className="whitespace-pre-wrap text-sm leading-relaxed">{brief.text}</div>
-              <div className="flex flex-wrap items-center gap-2">
-                {brief.sources.map((s) => (
-                  <Link key={s.href + s.label} href={s.href} className="rounded border border-line bg-bg px-1.5 py-0.5 text-xs text-muted hover:text-text">{s.label}</Link>
-                ))}
-                <span className="flex-1" />
-                <Button size="sm" variant="ghost" onClick={() => openCopilot(null)}>Ask a follow-up <ArrowRight size={13} /></Button>
-              </div>
+            <ul className="flex flex-col px-2 pb-2">
+              {brief.map((l) => (
+                <li key={l.label}>
+                  <Link href={l.href} className="group flex items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-hover">
+                    <Tag tone={l.tone} className="w-[64px] justify-center">{l.label}</Tag>
+                    <span className="min-w-0 flex-1 truncate">{l.text}</span>
+                    <ChevronRight size={14} className="text-faint opacity-0 transition-opacity group-hover:opacity-100" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <div className="flex justify-end px-4 pb-3">
+              <Button size="sm" variant="ghost" onClick={() => openCopilot(null)}>Ask Copilot a follow-up <ArrowRight size={13} /></Button>
             </div>
           </div>
         </div>
       </section>
 
-      {sod.map(({ p, held, self }) => (
-        <Callout key={p.id} icon={<AlertTriangle size={18} />} action={<Link href={`/projects/${p.id}?tab=people`} className="whitespace-nowrap text-sm font-medium text-link hover:underline">Assign roles</Link>}>
-          <strong className="font-semibold">You hold {held.length} of {RACI_ROLES.length} gate roles on {p.name}.</strong> As Tech Lead you&apos;d also approve your own work as {self.join(" and ")}.
-        </Callout>
-      ))}
+      {sod.length > 0 && (
+        <p className="-mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-[13px] text-muted">
+          <AlertTriangle size={14} className="text-tone-orange" />
+          You approve your own work on {sod.map(({ p }) => p.name).join(", ")}.
+          <Hint term="sod" />
+          <Link href={`/projects/${sod[0]!.p.id}?tab=people`} className="font-medium text-link hover:underline">Assign roles</Link>
+        </p>
+      )}
 
       <section className="flex flex-col gap-2">
         <div className="flex flex-wrap items-end gap-x-4 border-b border-line">
-          <h2 className="pb-2.5 text-lg font-semibold">Needs you</h2>
+          <h2 className="flex items-center gap-1 pb-2.5 text-lg font-semibold">Needs you <Hint text="Approvals waiting on your gate role, blocked items and overdue work, across every project you're part of. The red number in the sidebar is this list." /></h2>
           <Tabs<Filter>
             label="Filter"
             size="sm"
@@ -109,7 +118,7 @@ export default function HomePage() {
                   </Link>
                   <span className={cx("w-36 text-right text-[13px] tabular-nums", n.kind === "Approval" ? "text-tone-red" : "text-muted")}>{n.since}</span>
                   {n.releaseId && n.ready ? (
-                    <Button size="sm" variant="primary" onClick={() => actions.approveGate(n.releaseId!)}>Approve</Button>
+                    <ConfirmButton size="sm" variant="primary" title={`Approve ${n.title}?`} body="Every readiness check has passed. Your approval is recorded as a decision with today's date and can be superseded later, but not edited." confirm="Approve" onConfirm={() => actions.approveGate(n.releaseId!)}>Approve</ConfirmButton>
                   ) : (
                     <Link href={n.href} className="press inline-flex h-7 items-center rounded-md border border-line px-2.5 text-xs font-medium hover:bg-hover">{n.kind === "Approval" ? "Review" : "Open"}</Link>
                   )}
@@ -125,7 +134,7 @@ export default function HomePage() {
 
       {drift.length > 0 && (
         <section className="flex flex-col gap-3">
-          <SectionTitle hint="Late releases and the reason">Drift radar</SectionTitle>
+          <SectionTitle hint={<span className="inline-flex items-center gap-1">Late releases and the reason <Hint term="drift" /></span>}>Drift radar</SectionTitle>
           <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
             {drift.map((d) => {
               const p = byId(state.projects, d.release.projectId)!;
@@ -214,28 +223,32 @@ export default function HomePage() {
   );
 }
 
-/** Say it once: capture a work item or a task without leaving Home. */
+/** Say it once: capture a work item or a task without leaving Home. Shows what it will create before you press Add. */
+function parseCapture(t: string): { title: string; type: ItemType; priority: string } {
+  const type: ItemType = /bug|fix|broken|error|crash/i.test(t) ? "Bug" : /^as an? /i.test(t) ? "Story" : /chore|update|upgrade|rename/i.test(t) ? "Chore" : "Feature";
+  const priority = /urgent|asap|critical|blocker/i.test(t) ? "Critical" : /important|soon/i.test(t) ? "High" : "Medium";
+  const title = t.replace(/\b(urgent|asap|critical|important|soon)\b/gi, "").replace(/[,\s]+$/, "").replace(/\s+/g, " ").trim();
+  return { title: title.charAt(0).toUpperCase() + title.slice(1), type, priority };
+}
+
 function QuickCapture() {
   const { state, actions } = useStore();
   const me = useMe();
   const [kind, setKind] = useState<"item" | "task">("item");
   const [text, setText] = useState("");
   const [projectId, setProjectId] = useState(state.projects[0]!.id);
-  const [draft, setDraft] = useState<{ title: string; type: ItemType; priority: string } | null>(null);
+  const [typeOverride, setTypeOverride] = useState<ItemType | null>(null);
+  const parsed = text.trim() ? parseCapture(text.trim()) : null;
+  const type = typeOverride ?? parsed?.type ?? "Feature";
 
-  const structure = () => {
-    const t = text.trim();
-    const type: ItemType = /bug|fix|broken|error|crash/i.test(t) ? "Bug" : /^as an? /i.test(t) ? "Story" : /chore|update|upgrade|rename/i.test(t) ? "Chore" : "Feature";
-    const priority = /urgent|asap|critical|blocker/i.test(t) ? "Critical" : /important|soon/i.test(t) ? "High" : "Medium";
-    const title = t.replace(/\b(urgent|asap|critical|important|soon)\b/gi, "").replace(/\s+/g, " ").trim();
-    setDraft({ title: title.charAt(0).toUpperCase() + title.slice(1), type, priority });
-    actions.useAi(1);
-  };
-  const save = (title: string, type: ItemType, priority = "Medium") => {
-    if (kind === "item") actions.addItem({ projectId, title, type, priority: priority as never });
-    else actions.addTask({ title, projectId, assigneeId: me.id, status: "Pending", priority: priority as never, due: todayISO() });
+  const save = () => {
+    if (!parsed?.title) return;
+    if (kind === "item") {
+      actions.addItem({ projectId, title: parsed.title, type, priority: parsed.priority as never });
+      actions.useAi(1);
+    } else actions.addTask({ title: text.trim(), projectId, assigneeId: me.id, status: "Pending", priority: parsed.priority as never, due: todayISO() });
     setText("");
-    setDraft(null);
+    setTypeOverride(null);
   };
 
   return (
@@ -244,34 +257,87 @@ function QuickCapture() {
         className="flex flex-wrap items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          if (text.trim()) (kind === "item" ? structure() : save(text.trim(), "Feature"));
+          save();
         }}
       >
         <Zap size={16} className="ml-1 text-faint" />
-        <input value={text} onChange={(e) => { setText(e.target.value); setDraft(null); }} placeholder={kind === "item" ? "Say it once — “add bulk import for transcripts, urgent”" : "A task for you — “chase NITC for security review”"} aria-label="Quick capture" className="h-9 min-w-[200px] flex-1 bg-transparent text-sm outline-none placeholder:text-faint" />
-        <Segmented label="Capture as" value={kind} onChange={(v) => { setKind(v); setDraft(null); }} options={[{ id: "item", label: "Work item" }, { id: "task", label: "My task" }]} />
-        <Select aria-label="Project" value={projectId} onChange={(e) => setProjectId(e.target.value)} className="h-8 w-40 text-[13px]">
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={kind === "item" ? "Capture work — “add bulk import for transcripts, urgent”" : "A task for you — “chase NITC for security review”"} aria-label="Quick capture" className="h-9 min-w-[200px] flex-1 bg-transparent text-sm outline-none placeholder:text-faint" />
+        <Segmented label="Capture as" value={kind} onChange={setKind} options={[{ id: "item", label: "Work item" }, { id: "task", label: "My task" }]} />
+        <Select aria-label="Project" value={projectId} onChange={(e) => setProjectId(e.target.value)} className="h-8 w-44 text-[13px]">
           {state.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </Select>
-        <Button type="submit" variant="primary" disabled={!text.trim()}>{kind === "item" ? <><Sparkles size={13} /> Structure</> : "Add task"}</Button>
+        <Button type="submit" variant="primary" disabled={!parsed?.title} title={!parsed?.title ? "Type something to capture" : undefined}>Add</Button>
       </form>
-      {kind === "item" && text.trim() && !draft && (
-        <button type="button" onClick={() => save(text.trim(), "Feature")} className="ml-8 self-start text-xs text-muted hover:text-text hover:underline">Skip AI — add as written</button>
-      )}
-      {draft && (
-        <div className="anim-enter ml-7 flex flex-wrap items-center gap-2 rounded-lg bg-callout px-3 py-2.5 text-[13px]">
-          <span className="text-muted">Will add to {byId(state.projects, projectId)?.name} · Requirements:</span>
-          <StatusTag status={draft.type} />
-          <span className="font-medium">{draft.title}</span>
-          <StatusTag status={draft.priority} />
-          <span className="flex-1" />
-          <Select aria-label="Type" value={draft.type} onChange={(e) => setDraft({ ...draft, type: e.target.value as ItemType })} className="h-7 w-auto text-[13px]">
-            {ITEM_TYPES.map((t) => <option key={t}>{t}</option>)}
-          </Select>
-          <Button size="sm" onClick={() => setDraft(null)}>Edit</Button>
-          <Button size="sm" variant="primary" onClick={() => save(draft.title, draft.type, draft.priority)}>Confirm</Button>
+      {parsed?.title && (
+        <div className="anim-fade ml-7 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+          <span>Will add</span>
+          {kind === "item" ? (
+            <>
+              <span className="inline-flex items-center gap-1 font-medium text-text"><TypeIcon type={type} /> {parsed.title}</span>
+              <span>as a</span>
+              <Select aria-label="Type" value={type} onChange={(e) => setTypeOverride(e.target.value as ItemType)} className="h-6 w-auto py-0 text-[13px]">
+                {ITEM_TYPES.filter((t) => t !== "Epic").map((t) => <option key={t}>{t}</option>)}
+              </Select>
+              <PriorityIcon priority={parsed.priority} showLabel />
+              <span>to {byId(state.projects, projectId)?.name} · Requirements</span>
+            </>
+          ) : (
+            <span><span className="font-medium text-text">{text.trim()}</span> to your tasks, due today</span>
+          )}
+          <span className="ml-auto text-xs text-faint">Enter ↵</span>
         </div>
       )}
+    </section>
+  );
+}
+
+/** First-run checklist: the four steps that make the PMO chain work. Dismissible. */
+const GS_KEY = "obelion-pmo:getting-started";
+function GettingStarted() {
+  const { state } = useStore();
+  const { newProject } = useShell();
+  const [hidden, setHidden] = useState(true);
+  useEffect(() => {
+    try {
+      setHidden(localStorage.getItem(GS_KEY) === "done");
+    } catch {
+      setHidden(false);
+    }
+  }, []);
+  const first = state.projects[0];
+  const steps = [
+    { label: "Create a project", done: state.projects.length > 0, action: <button type="button" onClick={newProject} className="text-link hover:underline">New project</button> },
+    { label: "Give each gate role to a different person", done: state.projects.some((p) => new Set(RACI_ROLES.map((r) => p.roles[r]).filter(Boolean)).size >= 3), href: first ? `/projects/${first.id}?tab=people` : "/projects" },
+    { label: "Freeze the scope the client agreed", done: state.releases.some((r) => r.scope), href: first ? `/projects/${first.id}?tab=releases` : "/projects" },
+    { label: "Request a gate with evidence", done: state.releases.some((r) => r.gate || r.signoffs.length), href: first ? `/projects/${first.id}?tab=releases` : "/projects" },
+  ];
+  const doneCount = steps.filter((x) => x.done).length;
+  if (hidden || doneCount === steps.length) return null;
+  const dismiss = () => {
+    try {
+      localStorage.setItem(GS_KEY, "done");
+    } catch {
+      /* ignore */
+    }
+    setHidden(true);
+  };
+  return (
+    <section className="anim-enter flex flex-col gap-2 rounded-lg border border-line px-4 py-3">
+      <div className="flex items-center gap-3">
+        <span className="text-sm font-semibold">Getting started</span>
+        <span className="text-xs text-muted">{doneCount} of {steps.length} done</span>
+        <Progress value={doneCount / steps.length} tone="green" className="w-24" label="Getting started progress" />
+        <span className="flex-1" />
+        <IconButton label="Dismiss getting started" onClick={dismiss} className="size-7"><X size={14} /></IconButton>
+      </div>
+      <ol className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2">
+        {steps.map((st, i) => (
+          <li key={st.label} className="flex items-center gap-2 text-[13px]">
+            <span className={cx("flex size-[18px] shrink-0 items-center justify-center rounded-full border text-[10px]", st.done ? "border-tone-green bg-tone-green-bg text-tone-green" : "border-line text-muted")}>{st.done ? <Check size={11} strokeWidth={3} /> : i + 1}</span>
+            {st.done ? <span className="text-muted line-through decoration-faint">{st.label}</span> : st.href ? <Link href={st.href} className="hover:underline">{st.label}</Link> : <span className="flex gap-2">{st.label} · {st.action}</span>}
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }

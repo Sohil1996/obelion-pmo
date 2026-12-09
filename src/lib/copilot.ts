@@ -1,5 +1,5 @@
 import { daysBetween, formatDate, todayISO } from "./dates";
-import { byId, driftRadar, gateChecks, gateKeeper, isItemOverdue, kpiGapLabel, kpiOnTarget, needsYou, nextReleasePhase, projectStats } from "./selectors";
+import { byId, driftRadar, gateChecks, gateKeeper, isItemOverdue, isShipped, kpiGapLabel, kpiOnTarget, needsYou, nextReleasePhase, projectStats, raidScore, scopeDiff } from "./selectors";
 import { ITEM_PHASES, type AppState, type BacklogItem, type ItemPhase, type ItemType } from "./types";
 
 /**
@@ -57,6 +57,30 @@ export function briefing(s: AppState, userId: string, projectId?: string | null)
   };
 }
 
+/** The Home briefing as at most four scannable lines, each pointing at the thing it mentions. */
+export type BriefLine = { tone: "purple" | "red" | "orange" | "green" | "gray"; label: string; text: string; href: string };
+export function briefingLines(s: AppState, userId: string): BriefLine[] {
+  const today = todayISO();
+  const needs = needsYou(s, userId, today);
+  const drift = driftRadar(s, today);
+  const kpis = s.kpis.filter((k) => !kpiOnTarget(k));
+  const out: BriefLine[] = [];
+  const approvals = needs.filter((n) => n.kind === "Approval");
+  if (approvals.length) {
+    const ready = approvals.filter((a) => a.ready).length;
+    out.push({ tone: "purple", label: "Gates", text: `${approvals.length} wait on you · ${ready ? `${ready} ready to approve` : "none ready yet, evidence missing"}`, href: approvals[0]!.href });
+  }
+  const blocked = needs.filter((n) => n.kind === "Blocked");
+  if (blocked.length) out.push({ tone: "red", label: "Blocked", text: blocked.length === 1 ? `${blocked[0]!.title} · ${blocked[0]!.since.toLowerCase()}` : `${blocked.length} items · longest: ${blocked[0]!.title}`, href: blocked[0]!.href });
+  if (drift.length) {
+    const worst = [...drift].sort((a, b) => b.days - a.days)[0]!;
+    out.push({ tone: "orange", label: "Late", text: `${drift.length} release${drift.length > 1 ? "s" : ""} · worst: ${byId(s.projects, worst.release.projectId)?.name} v${worst.release.version}, ${worst.days} days`, href: `/projects/${worst.release.projectId}?tab=releases&release=${worst.release.id}` });
+  }
+  if (kpis.length) out.push({ tone: "gray", label: "KPIs", text: `${kpis.length} off target · ${kpis[0]!.name} at ${kpiGapLabel(kpis[0]!).toLowerCase()}`, href: `/projects/${kpis[0]!.projectId}?tab=strategy` });
+  if (!out.length) out.push({ tone: "green", label: "Clear", text: "Every gate, item and KPI you own is on track.", href: "/" });
+  return out.slice(0, 4);
+}
+
 export function ask(s: AppState, userId: string, raw: string, projectId?: string | null): Answer {
   const q = norm(raw);
   const today = todayISO();
@@ -87,6 +111,48 @@ export function ask(s: AppState, userId: string, raw: string, projectId?: string
       proposal: { kind: "items", projectId: pid, items, label: `Add ${items.length} items to Requirements` },
     };
   }
+
+  if (/criteria/.test(q)) {
+    const items = s.items.filter((i) => i.type !== "Epic" && (!projectId || i.projectId === projectId) && i.acceptance.length === 0);
+    return {
+      text: items.length ? `${items.length} items have no acceptance criteria. A release can't leave Planning until each has at least one:\n\n${items.slice(0, 6).map((i) => `• ${i.code} ${i.title}`).join("\n")}` : "Every item has acceptance criteria.",
+      sources: items.slice(0, 3).map((i) => ({ label: i.code, href: `/projects/${i.projectId}?tab=backlog&item=${i.id}` })),
+    };
+  }
+  if (/risk/.test(q)) {
+    const rs = s.raid.filter((r) => r.status !== "Closed" && (!projectId || r.projectId === projectId)).sort((a, b) => raidScore(b.severity, b.probability) - raidScore(a.severity, a.probability)).slice(0, 4);
+    return {
+      text: rs.length ? rs.map((r) => `• ${r.type}: ${r.title} — ${r.severity} severity, ${r.probability.toLowerCase()}${r.mitigation ? `. Mitigation: ${r.mitigation}` : ". No mitigation yet."}`).join("\n") : "No open risks.",
+      sources: rs.slice(0, 1).map((r) => ({ label: "RAID", href: `/projects/${r.projectId}?tab=raid` })),
+    };
+  }
+  if (/not linked|isn.t linked|no kpi/.test(q)) {
+    const items = s.items.filter((i) => i.type !== "Epic" && (!projectId || i.projectId === projectId) && !i.kpiId && !(i.epicId && byId(s.items, i.epicId)?.kpiId));
+    return {
+      text: items.length ? `${items.length} items don't trace to a KPI, so nobody can say why they exist:\n\n${items.slice(0, 6).map((i) => `• ${i.code} ${i.title}`).join("\n")}` : "Every item traces to a KPI.",
+      sources: items.slice(0, 3).map((i) => ({ label: i.code, href: `/projects/${i.projectId}?tab=backlog&item=${i.id}` })),
+    };
+  }
+  if (/kpi|off target/.test(q)) {
+    const ks = s.kpis.filter((k) => (!projectId || k.projectId === projectId) && !kpiOnTarget(k));
+    return { text: ks.length ? ks.map((k) => `• ${k.name}: ${kpiGapLabel(k).toLowerCase()}`).join("\n") : "Every KPI is on target.", sources: ks.slice(0, 1).map((k) => ({ label: "Strategy", href: `/projects/${k.projectId}?tab=strategy` })) };
+  }
+  if (/scope|frozen|changed since/.test(q)) {
+    const rs = s.releases.filter((r) => r.scope && !isShipped(r) && (!projectId || r.projectId === projectId));
+    if (!rs.length) return { text: "No open release has a frozen scope yet.", sources: [] };
+    return {
+      text: rs.map((r) => {
+        const d = scopeDiff(s, r);
+        return `• v${r.version}: frozen ${formatDate(r.scope!.frozenAt)}. ${d.added.length || d.removed.length ? `${d.added.length} added (${d.added.map((id) => byId(s.items, id)?.title).join(", ") || "none"}), ${d.removed.length} dropped (${d.removed.map((id) => byId(s.items, id)?.title).join(", ") || "none"}).` : "No changes since."}`;
+      }).join("\n"),
+      sources: rs.map((r) => ({ label: `v${r.version} scope`, href: `/projects/${r.projectId}?tab=releases&release=${r.id}` })),
+    };
+  }
+  if (/superseded/.test(q)) {
+    const ds = s.decisions.filter((d) => d.supersededBy && (!projectId || d.projectId === projectId));
+    return { text: ds.length ? ds.map((d) => `• #${d.number} ${d.title} → replaced by #${byId(s.decisions, d.supersededBy)?.number}`).join("\n") : "No decisions have been superseded.", sources: [{ label: "Decisions", href: "/decisions" }] };
+  }
+  if (/blocking the release|gate ready|ready/.test(q)) return ask(s, userId, "pending approvals", projectId);
 
   if (/overdue|late|behind/.test(q)) {
     const items = s.items.filter((i) => (!projectId || i.projectId === projectId) && isItemOverdue(s, i, today));

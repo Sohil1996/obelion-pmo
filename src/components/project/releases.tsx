@@ -6,7 +6,7 @@ import { useMe, useStore } from "@/lib/store";
 import { daysBetween, formatDate, formatDateTime, todayISO } from "@/lib/dates";
 import { byId, gateChecks, gateKeeper, isShipped, nextReleasePhase, nextVersion, releaseDaysLate, releaseIdx, releaseItems, scopeDiff } from "@/lib/selectors";
 import { GATE_KEEPER, RELEASE_PHASES, type Project, type Release } from "@/lib/types";
-import { Avatar, Button, EmptyState, Field, IconButton, Input, Modal, SectionTitle, Select, StatusTag, Tag, Textarea, cx } from "../ui";
+import { Avatar, Button, ConfirmButton, cx, DateInput, EmptyState, Field, Hint, IconButton, Input, Modal, SectionTitle, Select, StatusTag, Tag, Textarea } from "../ui";
 
 export function ReleasesTab({ project, selected, onSelect, openItem }: { project: Project; selected: string | null; onSelect: (id: string) => void; openItem: (id: string) => void }) {
   const { state } = useStore();
@@ -22,9 +22,12 @@ export function ReleasesTab({ project, selected, onSelect, openItem }: { project
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
       <aside className="flex flex-col gap-2">
-        <Button variant="primary" onClick={() => setCreating(true)} className="self-start">
-          <Plus size={14} /> New release
-        </Button>
+        <div className="flex items-center justify-between gap-2 pb-1">
+          <span className="text-[13px] font-medium text-muted">{list.length} release{list.length === 1 ? "" : "s"}</span>
+          <Button size="sm" onClick={() => setCreating(true)}>
+            <Plus size={13} /> New release
+          </Button>
+        </div>
         <ul className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible">
           {list.map((r) => {
             const late = releaseDaysLate(r);
@@ -99,7 +102,7 @@ function ReleaseDetail({ release: r, project, openItem }: { release: Release; pr
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-muted">
           <label className="flex items-center gap-2">
             Target
-            <Input type="date" value={r.targetDate} onChange={(e) => actions.updateRelease(r.id, { targetDate: e.target.value })} className="h-7 w-36 text-[13px]" />
+            <DateInput label="Target date" value={r.targetDate} onChange={(v) => v && actions.updateRelease(r.id, { targetDate: v })} className="w-40" />
           </label>
           {late > 0 && <span className="text-tone-red">{late} days late</span>}
           <label className="flex items-center gap-2">
@@ -128,7 +131,7 @@ function ReleaseDetail({ release: r, project, openItem }: { release: Release; pr
       {next && (
         <section className="flex flex-col gap-4 rounded-lg bg-callout p-5">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <h3 className="text-base font-semibold">Gate: {r.phase} → {next}</h3>
+            <h3 className="flex items-center gap-1 text-base font-semibold">Gate: {r.phase} → {next} <Hint term="gate" /></h3>
             <span className="flex items-center gap-1.5 text-[13px] text-muted">
               Gate-keeper: {keeper?.role}
               {keeperUser ? <><Avatar name={keeperUser.name} tone={keeperUser.tone} size={18} />{keeperUser.id === me.id ? "you" : keeperUser.name}</> : <Tag tone="red">Unassigned</Tag>}
@@ -191,9 +194,17 @@ function ReleaseDetail({ release: r, project, openItem }: { release: Release; pr
                 <div className="flex flex-wrap items-center gap-2">
                   <Input value={approveNote} onChange={(e) => setApproveNote(e.target.value)} placeholder="Note for the record (optional)" aria-label="Approval note" className="min-w-[200px] flex-1" />
                   <Button onClick={() => setBackNote("")}>Send back</Button>
-                  <Button variant="primary" disabled={failing.length > 0} title={failing.length ? `${failing.length} checks not met` : undefined} onClick={() => actions.approveGate(r.id, approveNote)}>
+                  <ConfirmButton
+                    variant="primary"
+                    disabled={failing.length > 0}
+                    aria-label={failing.length ? `Approve locked: ${failing.length} check${failing.length === 1 ? "" : "s"} not met` : `Approve ${r.phase} to ${next}`}
+                    title={`Approve v${r.version} → ${next}?`}
+                    body={<>v{r.version} moves from {r.phase} to {next}. Your approval is recorded as a decision with today&apos;s date{approveNote ? " and your note" : ""}. It can be superseded later, but not edited or removed.</>}
+                    confirm={`Approve → ${next}`}
+                    onConfirm={() => actions.approveGate(r.id, approveNote)}
+                  >
                     {failing.length > 0 && <Lock size={13} />} Approve → {next}
-                  </Button>
+                  </ConfirmButton>
                 </div>
               ) : (
                 <form className="anim-enter flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (backNote.trim()) { actions.sendBackGate(r.id, backNote.trim()); setBackNote(null); } }}>
@@ -211,7 +222,13 @@ function ReleaseDetail({ release: r, project, openItem }: { release: Release; pr
       )}
 
       <section className="flex flex-col gap-3">
-        <SectionTitle hint="What the client agreed to" right={<Button size="sm" onClick={() => actions.freezeScope(r.id)}><Snowflake size={13} /> {r.scope ? "Re-freeze" : "Freeze scope"}</Button>}>Scope</SectionTitle>
+        <SectionTitle hint={<span className="inline-flex items-center gap-1">What the client agreed to <Hint term="scope" /></span>} right={r.scope ? (
+            <ConfirmButton size="sm" title="Re-freeze the scope?" body={<>The agreed scope becomes today&apos;s {items.length} items. Changes since {formatDate(r.scope.frozenAt)} ({diff.added.length} added, {diff.removed.length} dropped) stop being flagged. Do this only once the client has agreed the new scope.</>} confirm="Re-freeze scope" onConfirm={() => actions.freezeScope(r.id)}>
+              <Snowflake size={13} /> Re-freeze
+            </ConfirmButton>
+          ) : (
+            <Button size="sm" onClick={() => actions.freezeScope(r.id)}><Snowflake size={13} /> Freeze scope</Button>
+          )}>Scope</SectionTitle>
         {!r.scope ? (
           <p className="text-[13px] text-muted">Not frozen. Freeze the scope when the client agrees it, so any later change is visible here, not discovered at UAT.</p>
         ) : (
@@ -267,7 +284,7 @@ function ReleaseDetail({ release: r, project, openItem }: { release: Release; pr
         >
           Release notes
         </SectionTitle>
-        <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== r.notes && actions.updateRelease(r.id, { notes })} placeholder="What's in this release, for the people who'll use it" className="min-h-[110px]" />
+        <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== r.notes && actions.updateRelease(r.id, { notes })} placeholder="What's in this release, for the people who'll use it" className="quiet-field -mx-2.5 min-h-[110px] resize-none [field-sizing:content]" />
       </section>
 
       {idx >= releaseIdx("Released") && (
@@ -358,7 +375,7 @@ function NewRelease({ open, onClose, project, onCreated }: { open: boolean; onCl
       </Field>
       <Field label="Name">{(id) => <Input id={id} autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Governance" />}</Field>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Target date">{(id) => <Input id={id} type="date" value={f.targetDate} onChange={(e) => setF({ ...f, targetDate: e.target.value })} />}</Field>
+        <Field label="Target date">{() => <DateInput label="Target date" value={f.targetDate} onChange={(v) => setF({ ...f, targetDate: v })} />}</Field>
         <Field label="Milestone" optional>
           {(id) => (
             <Select id={id} value={f.milestoneId} onChange={(e) => setF({ ...f, milestoneId: e.target.value })}>

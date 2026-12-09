@@ -7,7 +7,7 @@ import { useMe, useStore } from "@/lib/store";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { byId, gateChecks, gateKeeper, nextRelease, nextReleasePhase, projectStats, releaseDaysLate, selfApprovalRoles, needsYou } from "@/lib/selectors";
 import { RACI_ROLES, RELEASE_PHASES, type Project, type Resource } from "@/lib/types";
-import { Avatar, Button, Callout, IconButton, Input, SectionTitle, Select, StatCard, StatusTag, Tag, cx } from "../ui";
+import { Avatar, Button, Callout, Hint, IconButton, Input, SectionTitle, Select, StatCard, StatusTag, Tag, cx } from "../ui";
 
 const RES_ICON: Record<Resource["kind"], React.ReactNode> = {
   Brief: <BookOpen size={15} />,
@@ -30,12 +30,13 @@ export function OverviewTab({ project, go }: { project: Project; go: (tab: strin
 
   return (
     <div className="flex flex-col gap-8">
-      <div className="stagger grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="stagger grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <StatCard label={<span className="inline-flex items-center gap-0.5">Health <Hint term="health" side="bottom" /></span>} value={`${st.health}%`} tone={st.health < 50 ? "red" : st.health >= 80 ? "green" : undefined} caption={st.health >= 80 ? "On track" : st.health >= 50 ? "Needs attention" : "At risk"} />
         <StatCard label="Items shipped" value={st.done} unit={`of ${st.total}`} caption={`${st.donePct}% · in a released version`} onClick={() => go("backlog")} />
         <StatCard label="Overdue" value={st.overdue.length} tone={st.overdue.length ? "red" : undefined} caption="Release target passed" onClick={() => go("backlog", "status=overdue")} />
         <StatCard label="Blocked" value={st.blocked.length} caption={st.blocked[0]?.title ?? "Nothing blocked"} onClick={() => go("backlog", "status=Blocked")} />
         <StatCard label="KPIs on target" value={st.kpisOnTarget} unit={`of ${st.kpis.length}`} caption={st.objectivesNoKpi ? `${st.objectivesNoKpi} goals unmeasured` : "Every goal measured"} onClick={() => go("strategy")} />
-        <StatCard label="Open RAID" value={st.openRaid.length} caption={st.openRaid.filter((r) => r.severity === "High" || r.severity === "Critical").length + " high or critical"} onClick={() => go("raid")} />
+        <StatCard label={<span title="Risks, assumptions, issues and dependencies">Open RAID</span>} value={st.openRaid.length} caption={st.openRaid.filter((r) => r.severity === "High" || r.severity === "Critical").length + " high or critical"} onClick={() => go("raid")} />
       </div>
 
       {self.length > 0 && (

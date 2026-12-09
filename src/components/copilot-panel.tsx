@@ -1,5 +1,7 @@
 "use client";
 
+import { usePathname } from "next/navigation";
+
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Check, Sparkles, X } from "lucide-react";
@@ -10,11 +12,29 @@ import { Button, Drawer, Select, Tag, cx } from "./ui";
 
 type Msg = { id: string; role: "user" | "copilot"; text: string; answer?: Answer; status?: "pending" | "applied" | "rejected" };
 
-const PROMPTS = ["Brief me", "What's overdue?", "Pending approvals", "Blocked items", "Recent decisions"];
+/** Suggested questions change with where you are. */
+function promptsFor(path: string, tab: string | null): string[] {
+  if (path.startsWith("/projects/")) {
+    if (tab === "releases") return ["Is the gate ready?", "What's blocking the release?", "What changed since scope was frozen?", "Brief me"];
+    if (tab === "backlog" || tab === "board") return ["What's overdue?", "Blocked items", "Which items have no criteria?", "Brief me"];
+    if (tab === "raid") return ["Biggest risks", "Blocked items", "Brief me"];
+    if (tab === "strategy") return ["Which KPIs are off target?", "What isn't linked to a KPI?", "Brief me"];
+    return ["Brief me on this project", "Is the gate ready?", "What's overdue?", "Recent decisions"];
+  }
+  if (path.startsWith("/decisions")) return ["Recent decisions", "Which decisions were superseded?", "Brief me"];
+  if (path.startsWith("/tasks")) return ["What's overdue?", "Brief me"];
+  if (path.startsWith("/work")) return ["Blocked items", "What's overdue?", "Brief me"];
+  return ["Brief me", "Pending approvals", "What's overdue?", "Blocked items", "Recent decisions"];
+}
 
 export function CopilotPanel({ open, projectId, onClose, onScope }: { open: boolean; projectId: string | null; onClose: () => void; onScope: (id: string | null) => void }) {
   const { state, actions } = useStore();
   const me = useMe();
+  const pathname = usePathname();
+  const [tabParam, setTabParam] = useState<string | null>(null);
+  useEffect(() => {
+    if (open) setTabParam(new URLSearchParams(window.location.search).get("tab"));
+  }, [open, pathname]);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
   const [thinking, setThinking] = useState(false);
@@ -113,7 +133,7 @@ export function CopilotPanel({ open, projectId, onClose, onScope }: { open: bool
               I read your {scope ? scope.name : "projects"} and answer from them, with sources. I never change anything on my own: every change I suggest waits for you to confirm.
             </p>
             <div className="flex flex-wrap gap-1.5">
-              {PROMPTS.map((p) => (
+              {promptsFor(pathname, tabParam).map((p) => (
                 <button key={p} type="button" onClick={() => send(p)} className="press rounded-full border border-line px-2.5 py-1 text-[13px] text-muted hover:bg-hover hover:text-text">
                   {p}
                 </button>

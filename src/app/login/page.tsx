@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { ArrowRight, Eye, EyeOff, Lock, ShieldCheck, Waypoints } from "lucide-react";
 import { useStore } from "@/lib/store";
-import { Avatar, Button, Field, Input, Logo } from "@/components/ui";
+import { Avatar, Button, Field, FieldError, Input, Logo } from "@/components/ui";
 
 function LoginForm() {
   const { state, actions } = useStore();
@@ -16,10 +16,17 @@ function LoginForm() {
   const [show, setShow] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [touched, setTouched] = useState<{ email?: boolean; password?: boolean }>({});
+  const emailErr = !email.trim() ? "Enter your work email" : !/^\S+@\S+\.\S+$/.test(email.trim()) ? "That doesn't look like an email address" : null;
+  const pwErr = !password ? "Enter your password" : null;
 
   const submit = (e?: React.FormEvent, as?: { email: string; password: string }) => {
     e?.preventDefault();
     const creds = as ?? { email, password };
+    if (!as && (emailErr || pwErr)) {
+      setTouched({ email: true, password: true });
+      return;
+    }
     setBusy(true);
     setError(null);
     window.setTimeout(() => {
@@ -57,9 +64,16 @@ function LoginForm() {
           {mode === "signin" && (
             <>
               <h2 className="text-2xl font-semibold tracking-tight">Welcome back</h2>
-              <p className="mt-1.5 text-sm text-muted">Sign in to {state.workspace.name}.</p>
+              <p className="mt-1.5 text-sm text-muted">Sign in to Obelion PMO · {state.workspace.name.replace(/\s*PMO$/, "")} workspace</p>
               <form onSubmit={submit} className="mt-7 flex flex-col gap-4">
-                <Field label="Work email">{(id) => <Input id={id} type="email" autoComplete="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" className="h-10" />}</Field>
+                <Field label="Work email">
+                  {(id) => (
+                    <>
+                      <Input id={id} type="email" autoComplete="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} onBlur={() => email && setTouched((t) => ({ ...t, email: true }))} placeholder="you@company.com" aria-invalid={!!(touched.email && emailErr)} className={touched.email && emailErr ? "h-10 border-tone-red" : "h-10"} />
+                      <FieldError>{touched.email && emailErr}</FieldError>
+                    </>
+                  )}
+                </Field>
                 <Field label="Password">
                   {(id) => (
                     <div className="relative">
@@ -67,11 +81,12 @@ function LoginForm() {
                       <button type="button" onClick={() => setShow((s) => !s)} aria-label={show ? "Hide password" : "Show password"} className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted hover:text-text">
                         {show ? <EyeOff size={16} /> : <Eye size={16} />}
                       </button>
+                      <FieldError>{touched.password && pwErr}</FieldError>
                     </div>
                   )}
                 </Field>
                 {error && <p role="alert" className="anim-enter rounded-md bg-tone-red-bg px-3 py-2 text-[13px] text-tone-red">{error}</p>}
-                <Button type="submit" variant="primary" className="h-10 text-sm" disabled={busy || !email || !password}>
+                <Button type="submit" variant="primary" className="h-10 text-sm" disabled={busy}>
                   {busy ? "Signing in…" : "Sign in"}
                 </Button>
                 <button type="button" onClick={() => setMode("forgot")} className="self-center text-[13px] text-link hover:underline">

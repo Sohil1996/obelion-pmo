@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { Columns3, List, Search } from "lucide-react";
 import { Page } from "@/components/shell";
 import { Kanban, type Lane } from "@/components/kanban";
 import { ItemDrawer } from "@/components/item-drawer";
-import { Avatar, Chip, Input, PageHeader, ProjectIcon, Segmented, Select, StatusTag, Tag } from "@/components/ui";
+import { Avatar, Chip, EmptyState, Input, PageHeader, PriorityIcon, ProjectIcon, Segmented, Select, SignalTag, TypeIcon, cx } from "@/components/ui";
+import { useListKeys, usePersistentState } from "@/lib/hooks";
 import { useMe, useStore } from "@/lib/store";
 import { byId, isItemOverdue, itemStage } from "@/lib/selectors";
 import { ITEM_PHASES, ITEM_TYPES, type BacklogItem, type ItemPhase, type ItemType } from "@/lib/types";
@@ -20,10 +21,12 @@ function WorkView() {
   const search = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const [view, setView] = useState<"board" | "list">("board");
-  const [groupBy, setGroupBy] = useState<GroupBy>("phase");
-  const [quick, setQuick] = useState<"all" | "mine" | "blocked" | "overdue">("all");
-  const [project, setProject] = useState("all");
+  const [prefs, setPrefs] = usePersistentState<{ view: "board" | "list"; groupBy: GroupBy; quick: "all" | "mine" | "blocked" | "overdue"; project: string }>("obelion-pmo:filters:work", { view: "board", groupBy: "phase", quick: "all", project: "all" });
+  const { view, groupBy, quick, project } = prefs;
+  const setView = (v: typeof view) => setPrefs((x) => ({ ...x, view: v }));
+  const setGroupBy = (v: GroupBy) => setPrefs((x) => ({ ...x, groupBy: v }));
+  const setQuick = (v: typeof quick) => setPrefs((x) => ({ ...x, quick: v }));
+  const setProject = (v: string) => setPrefs((x) => ({ ...x, project: v }));
   const [q, setQ] = useState("");
   const openItem = (id: string | null) => router.replace(id ? `${pathname}?item=${id}` : pathname, { scroll: false });
 
@@ -48,6 +51,7 @@ function WorkView() {
           ? ITEM_TYPES.filter((t) => t !== "Epic").map((t) => ({ id: t, label: t, items: items.filter((i) => i.type === t) }))
           : state.projects.map((p) => ({ id: p.id, label: (<span className="flex items-center gap-2"><ProjectIcon letter={p.letter} tone={p.tone} />{p.name}</span>) as React.ReactNode, items: items.filter((i) => i.projectId === p.id) }));
 
+  const { cursor } = useListKeys(view === "list" ? items : [], openItem as (id: string) => void);
   const onMove = (id: string, lane: string) => {
     const it = byId(state.items, id);
     if (!it) return;
@@ -63,7 +67,7 @@ function WorkView() {
     <Page crumbs={[{ label: "Work board" }]} width="full" skeleton="board">
       <PageHeader title="Work board" lead={`Everything in flight across ${state.projects.length} projects. To plan one project, open its Backlog.`} />
       <div className="flex flex-wrap items-center gap-2">
-        <Segmented label="View" value={view} onChange={setView} options={[{ id: "board", label: "Board" }, { id: "list", label: "List" }]} />
+        <Segmented label="View" value={view} onChange={setView} options={[{ id: "board", label: <><Columns3 size={14} /> Board</> }, { id: "list", label: <><List size={14} /> List</> }]} />
         {view === "board" && (
           <label className="flex items-center gap-1.5 text-[13px] text-muted">
             Group by
@@ -88,7 +92,13 @@ function WorkView() {
         <span className="flex-1 text-right text-[13px] tabular-nums text-muted">{items.length} items</span>
       </div>
 
-      {view === "board" ? (
+      {items.length === 0 ? (
+        <EmptyState
+          title="No work matches these filters"
+          body={q ? `Nothing matches “${q}”.` : "Try another project or quick filter."}
+          action={<button type="button" className="text-[13px] text-link hover:underline" onClick={() => { setPrefs({ view, groupBy, quick: "all", project: "all" }); setQ(""); }}>Clear filters</button>}
+        />
+      ) : view === "board" ? (
         <Kanban lanes={lanes} onMove={onMove} onOpen={openItem} showProject={groupBy !== "project"} />
       ) : (
         <div className="overflow-x-auto">
@@ -103,18 +113,18 @@ function WorkView() {
               </tr>
             </thead>
             <tbody>
-              {items.map((i: BacklogItem) => {
+              {items.map((i: BacklogItem, idx: number) => {
                 const p = byId(state.projects, i.projectId)!;
                 const o = byId(state.users, i.ownerId);
                 return (
-                  <tr key={i.id} className="row-link" onClick={() => openItem(i.id)}>
+                  <tr key={i.id} data-row-index={idx} className={cx("row-link", cursor === idx && "row-focus")} onClick={() => openItem(i.id)}>
                     <td>
-                      <div className="flex items-center gap-2"><StatusTag status={i.type} className="h-5 px-1.5 text-[11px]" /><span className="font-medium">{i.title}</span></div>
-                      <div className="mt-0.5 flex gap-1.5 text-xs text-muted">{i.code}{i.status === "Blocked" && <Tag tone="red" className="h-[18px] px-1.5 text-[11px]">Blocked</Tag>}{isItemOverdue(state, i) && <Tag tone="orange" className="h-[18px] px-1.5 text-[11px]">Overdue</Tag>}</div>
+                      <div className="flex items-center gap-2"><TypeIcon type={i.type} /><span className="font-medium">{i.title}</span><SignalTag blocked={i.status === "Blocked"} overdue={isItemOverdue(state, i)} /></div>
+                      <div className="mt-0.5 pl-[22px] text-xs text-muted">{i.code}</div>
                     </td>
                     <td><Link href={`/projects/${p.id}`} onClick={(e) => e.stopPropagation()} className="flex items-center gap-1.5 text-[13px] hover:underline"><ProjectIcon letter={p.letter} tone={p.tone} />{p.name}</Link></td>
                     <td className="text-[13px]">{itemStage(state, i)}</td>
-                    <td><StatusTag status={i.priority} /></td>
+                    <td><PriorityIcon priority={i.priority} showLabel /></td>
                     <td>{o ? <span className="flex items-center gap-1.5 text-[13px]"><Avatar name={o.name} tone={o.tone} size={20} />{o.name}</span> : <span className="text-muted">—</span>}</td>
                   </tr>
                 );

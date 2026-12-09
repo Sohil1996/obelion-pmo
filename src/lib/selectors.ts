@@ -158,7 +158,8 @@ export function isItemOverdue(s: AppState, i: BacklogItem, today = todayISO()): 
 /** Item status shown to people: the release phase once the release has taken over. */
 export function itemStage(s: AppState, i: BacklogItem): string {
   const r = byId(s.releases, i.releaseId);
-  if (r && i.phase === "Ready for UAT" && releaseIdx(r.phase) >= releaseIdx("UAT")) return `In release · ${r.phase}`;
+  if (r && i.phase === "Ready for UAT" && isShipped(r)) return `Shipped in v${r.version}`;
+  if (r && i.phase === "Ready for UAT" && releaseIdx(r.phase) >= releaseIdx("UAT")) return `In UAT · v${r.version}`;
   return i.phase;
 }
 

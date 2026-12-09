@@ -7,7 +7,7 @@ import { useMe, useStore } from "@/lib/store";
 import { formatDate, toISO } from "@/lib/dates";
 import { byId } from "@/lib/selectors";
 import { ITEM_PHASES, RACI_DUTY, RACI_ROLES, type ItemPhase, type RaciRole, type Resource, type Tone } from "@/lib/types";
-import { Button, Field, Input, Modal, ProjectIcon, Select, Switch, Textarea, TONE, cx } from "./ui";
+import { Button, cx, DateInput, Field, FieldError, Input, Modal, ProjectIcon, Select, Switch, Textarea, TONE } from "./ui";
 
 const STEPS = ["Basics", "Team & roles", "GitHub & resources", "Review"] as const;
 const TONES: Tone[] = ["purple", "blue", "green", "orange", "pink", "yellow"];
@@ -49,10 +49,18 @@ export function ProjectWizard({ open, onClose }: { open: boolean; onClose: () =>
 
   const prefix = f.gh.prefix || f.name.split(/\s+/).filter(Boolean).map((w) => w[0]).join("").toUpperCase().slice(0, 4) || "PRJ";
   const sod = f.roles["Tech Lead"] && (["QA Lead", "DevOps Lead"] as RaciRole[]).filter((r) => f.roles[r] === f.roles["Tech Lead"]);
+  const [tried, setTried] = useState(false);
+  const errors = {
+    name: f.name.trim().length < 2 ? "Give the project a name (at least 2 characters)" : state.projects.some((p) => p.name.toLowerCase() === f.name.trim().toLowerCase()) ? "A project with this name already exists" : null,
+    client: f.clientId === "__new" && f.newClient.trim().length < 2 ? "Name the new client" : null,
+    version: !/^\d+\.\d+\.\d+$/.test(f.startVersion) ? "Use three numbers, like 1.0.0" : null,
+    repo: f.gh.connected && !/^[\w.-]+\/[\w.-]+$/.test(f.gh.repo) ? "Use owner/repository, like opex/student-portal" : null,
+  };
+  const missing = step === 0 ? [errors.name, errors.client, errors.version].filter(Boolean) : step === 2 ? [errors.repo].filter(Boolean) : [];
   const valid = [
-    f.name.trim().length > 1 && (f.clientId !== "__new" || f.newClient.trim().length > 1) && /^\d+\.\d+\.\d+$/.test(f.startVersion),
+    !errors.name && !errors.client && !errors.version,
     true,
-    !f.gh.connected || /^[\w.-]+\/[\w.-]+$/.test(f.gh.repo),
+    !errors.repo,
     true,
   ];
 
@@ -90,12 +98,22 @@ export function ProjectWizard({ open, onClose }: { open: boolean; onClose: () =>
       title="New project"
       footer={
         <>
-          <span className="mr-auto text-xs text-muted">
-            Step {step + 1} of {STEPS.length}
+          <span className={cx("mr-auto text-xs", tried && missing.length ? "text-tone-red" : "text-muted")}>
+            {tried && missing.length ? missing[0] : `Step ${step + 1} of ${STEPS.length}`}
           </span>
-          {step > 0 && <Button onClick={() => setStep(step - 1)}>Back</Button>}
+          {step > 0 && <Button onClick={() => { setTried(false); setStep(step - 1); }}>Back</Button>}
           {step < STEPS.length - 1 ? (
-            <Button variant="primary" disabled={!valid[step]} onClick={() => setStep(step + 1)}>
+            <Button
+              variant="primary"
+              onClick={() => {
+                if (!valid[step]) {
+                  setTried(true);
+                  return;
+                }
+                setTried(false);
+                setStep(step + 1);
+              }}
+            >
               Continue
             </Button>
           ) : (
@@ -128,7 +146,14 @@ export function ProjectWizard({ open, onClose }: { open: boolean; onClose: () =>
             <div className="flex items-end gap-3">
               <ProjectIcon letter={f.name.trim()[0]?.toUpperCase() || "P"} tone={f.tone} size={40} />
               <div className="flex-1">
-                <Field label="Project name">{(id) => <Input id={id} autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Student Portal" />}</Field>
+                <Field label="Project name">
+                  {(id) => (
+                    <>
+                      <Input id={id} autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Student Portal" aria-invalid={!!((tried || f.name) && errors.name && f.name.length !== 1)} />
+                      <FieldError>{(tried || f.name.length > 1) && errors.name}</FieldError>
+                    </>
+                  )}
+                </Field>
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -151,12 +176,12 @@ export function ProjectWizard({ open, onClose }: { open: boolean; onClose: () =>
                 )}
               </Field>
               {f.clientId === "__new" ? (
-                <Field label="New client name">{(id) => <Input id={id} value={f.newClient} onChange={(e) => setF({ ...f, newClient: e.target.value })} placeholder="Organisation name" />}</Field>
+                <Field label="New client name">{(id) => <><Input id={id} value={f.newClient} onChange={(e) => setF({ ...f, newClient: e.target.value })} placeholder="Organisation name" /><FieldError>{tried && errors.client}</FieldError></>}</Field>
               ) : (
                 <div className="hidden sm:block" />
               )}
-              <Field label="First version" hint="Releases number up from here: 1.1.0, 1.0.1, 2.0.0">{(id) => <Input id={id} value={f.startVersion} onChange={(e) => setF({ ...f, startVersion: e.target.value })} />}</Field>
-              <Field label="First release target">{(id) => <Input id={id} type="date" value={f.targetDate} onChange={(e) => setF({ ...f, targetDate: e.target.value })} />}</Field>
+              <Field label="First version" hint="Releases number up from here: 1.1.0, 1.0.1, 2.0.0">{(id) => <><Input id={id} value={f.startVersion} onChange={(e) => setF({ ...f, startVersion: e.target.value })} /><FieldError>{errors.version}</FieldError></>}</Field>
+              <Field label="First release target">{() => <DateInput label="First release target" value={f.targetDate} onChange={(v) => setF({ ...f, targetDate: v })} />}</Field>
             </div>
             <Field label="One-line description" optional>
               {(id) => <Textarea id={id} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="What it is and who it's for" className="min-h-[60px]" />}
@@ -222,7 +247,7 @@ export function ProjectWizard({ open, onClose }: { open: boolean; onClose: () =>
               {f.gh.connected && (
                 <div className="anim-enter mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <Field label="Repository" hint={state.integrations.github.connected ? `Connected as ${state.integrations.github.account}` : "Connect GitHub in Settings → Integrations first"}>
-                    {(id) => <Input id={id} value={f.gh.repo} onChange={(e) => setF({ ...f, gh: { ...f.gh, repo: e.target.value.trim() } })} placeholder={`${state.integrations.github.account || "owner"}/repository`} />}
+                    {(id) => <><Input id={id} value={f.gh.repo} onChange={(e) => setF({ ...f, gh: { ...f.gh, repo: e.target.value.trim() } })} placeholder={`${state.integrations.github.account || "owner"}/repository`} /><FieldError>{(tried || f.gh.repo.length > 2) && errors.repo}</FieldError></>}
                   </Field>
                   <Field label="Project board" optional>{(id) => <Input id={id} value={f.gh.board} onChange={(e) => setF({ ...f, gh: { ...f.gh, board: e.target.value } })} placeholder={`${prefix} Delivery`} />}</Field>
                   <Field label="Create issues when an item reaches">
