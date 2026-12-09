@@ -107,21 +107,25 @@ export default function HomePage() {
             {visible.map((n) => {
               const p = byId(state.projects, n.projectId);
               return (
-                <li key={n.key} className="group flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2.5 last:border-b-0">
-                  <Tag tone={tone(n.kind)} className="w-[74px] justify-center">{n.kind}</Tag>
-                  <Link href={n.href} className="min-w-[200px] flex-1">
-                    <span className="block text-sm font-medium group-hover:underline">{n.title}</span>
-                    <span className="flex items-center gap-1.5 text-xs text-muted">
-                      {p && <ProjectIcon letter={p.letter} tone={p.tone} size={14} />}
-                      {p?.name} · {n.subtitle}
-                    </span>
-                  </Link>
-                  <span className={cx("w-36 text-right text-[13px] tabular-nums", n.kind === "Approval" ? "text-tone-red" : "text-muted")}>{n.since}</span>
-                  {n.releaseId && n.ready ? (
-                    <ConfirmButton size="sm" variant="primary" title={`Approve ${n.title}?`} body="Every readiness check has passed. Your approval is recorded as a decision with today's date and can be superseded later, but not edited." confirm="Approve" onConfirm={() => actions.approveGate(n.releaseId!)}>Approve</ConfirmButton>
-                  ) : (
-                    <Link href={n.href} className="press inline-flex h-7 items-center rounded-md border border-line px-2.5 text-xs font-medium hover:bg-hover">{n.kind === "Approval" ? "Review" : "Open"}</Link>
-                  )}
+                <li key={n.key} className="group flex flex-col items-stretch gap-2 border-b border-line py-3 last:border-b-0 sm:flex-row sm:items-center sm:gap-3 sm:py-2.5">
+                  <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
+                    <Tag tone={tone(n.kind)} className="w-[74px] shrink-0 justify-center">{n.kind}</Tag>
+                    <Link href={n.href} className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium group-hover:underline">{n.title}</span>
+                      <span className="flex items-center gap-1.5 text-xs text-muted">
+                        {p && <ProjectIcon letter={p.letter} tone={p.tone} size={14} />}
+                        <span className="min-w-0">{p?.name} · {n.subtitle}</span>
+                      </span>
+                    </Link>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 pl-[86px] sm:justify-end sm:pl-0">
+                    <span className={cx("text-[13px] tabular-nums sm:w-36 sm:text-right", n.kind === "Approval" ? "text-tone-red" : "text-muted")}>{n.since}</span>
+                    {n.releaseId && n.ready ? (
+                      <ConfirmButton size="sm" variant="primary" title={`Approve ${n.title}?`} body="Every readiness check has passed. Your approval is recorded as a decision with today's date and can be superseded later, but not edited." confirm="Approve" onConfirm={() => actions.approveGate(n.releaseId!)}>Approve</ConfirmButton>
+                    ) : (
+                      <Link href={n.href} className="press inline-flex h-7 items-center rounded-md border border-line px-2.5 text-xs font-medium hover:bg-hover">{n.kind === "Approval" ? "Review" : "Open"}</Link>
+                    )}
+                  </div>
                 </li>
               );
             })}
