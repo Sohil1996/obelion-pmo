@@ -56,7 +56,7 @@ export default function HomePage() {
         <button type="button" onClick={() => setBriefOpen((o) => !o)} aria-expanded={briefOpen} className="flex w-full items-center gap-2 px-4 py-3 text-left">
           <Sparkles size={15} className="text-muted" />
           <span className="flex-1 text-sm font-semibold">Your briefing</span>
-          <span className="text-xs text-muted">from live data · {formatDateTime(new Date().toISOString())}</span>
+          <span className="hidden text-xs text-muted sm:inline">from live data · {formatDateTime(new Date().toISOString())}</span>
           <ChevronDown size={15} className={cx("text-muted transition-transform duration-200", !briefOpen && "-rotate-90")} />
         </button>
         <div className={cx("grid transition-[grid-template-rows] duration-200 ease-out", briefOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
@@ -64,9 +64,9 @@ export default function HomePage() {
             <ul className="flex flex-col px-2 pb-2">
               {brief.map((l) => (
                 <li key={l.label}>
-                  <Link href={l.href} className="group flex items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-hover">
+                  <Link href={l.href} className="group flex items-start gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-hover sm:items-center">
                     <Tag tone={l.tone} className="w-[64px] justify-center">{l.label}</Tag>
-                    <span className="min-w-0 flex-1 truncate">{l.text}</span>
+                    <span className="min-w-0 flex-1 sm:truncate">{l.text}</span>
                     <ChevronRight size={14} className="text-faint opacity-0 transition-opacity group-hover:opacity-100" />
                   </Link>
                 </li>
