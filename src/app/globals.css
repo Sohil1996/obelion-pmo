@@ -120,10 +120,18 @@ body {
   background: color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
+/* Keyboard focus ring for buttons and links only. Text fields show focus
+   through their own border, so typing never sits inside a bright outline. */
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: 6px;
+}
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+[contenteditable]:focus-visible {
+  outline: none;
 }
 
 /* Data tables share one look everywhere */
@@ -146,10 +154,78 @@ body {
   padding: 8px 10px;
   border-bottom: 1px solid var(--line);
   vertical-align: middle;
+  transition: background-color 120ms ease;
 }
 .data-table tbody tr:hover td {
   background: var(--hover);
 }
+.data-table tbody tr.row-link { cursor: pointer; }
+
+/* Scrollbars stay invisible until you scroll (see components/scroll-reveal.tsx). */
+* { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+.is-scrolling { scrollbar-color: color-mix(in srgb, var(--faint) 70%, transparent) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
+::-webkit-scrollbar-thumb { background: transparent; border-radius: 8px; }
+.is-scrolling::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--faint) 70%, transparent); }
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; }
+
+/* ───────────── Motion ─────────────
+   Quick (120–220ms) for interaction, slow (1.6s) for the loading shimmer.
+   Everything turns off for people who ask their system to reduce motion. */
+@keyframes enter-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes enter-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes enter-scale { from { opacity: 0; transform: translateY(4px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes drawer-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes pop { 0% { transform: scale(0.8); } 60% { transform: scale(1.12); } 100% { transform: scale(1); } }
+@keyframes grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+.anim-enter { animation: enter-up 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.anim-fade { animation: enter-fade 180ms ease-out both; }
+.anim-scale { animation: enter-scale 180ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.anim-drawer { animation: drawer-in 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.anim-pop { animation: pop 260ms cubic-bezier(0.3, 0.7, 0.4, 1.4) both; }
+.anim-toast { animation: toast-in 200ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.anim-pulse { animation: pulse-dot 1.6s ease-in-out infinite; }
+.anim-grow { transform-origin: left; animation: grow-x 600ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+
+/* Staggered children: each direct child enters 40ms after the last */
+.stagger > * { animation: enter-up 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.stagger > *:nth-child(2) { animation-delay: 40ms; }
+.stagger > *:nth-child(3) { animation-delay: 80ms; }
+.stagger > *:nth-child(4) { animation-delay: 120ms; }
+.stagger > *:nth-child(5) { animation-delay: 160ms; }
+.stagger > *:nth-child(6) { animation-delay: 200ms; }
+.stagger > *:nth-child(n + 7) { animation-delay: 240ms; }
+
+/* Slow shimmer for skeletons */
+.skeleton {
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--hover) 0%, var(--active) 40%, var(--hover) 80%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+
+/* Native dialog: fade + scale in */
+dialog[open] { animation: enter-scale 180ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+dialog[open]::backdrop { animation: enter-fade 180ms ease-out; }
+
+/* Pressable: a small press-down on click */
+.press { transition: transform 120ms ease, background-color 120ms ease, color 120ms ease, border-color 120ms ease, box-shadow 120ms ease; }
+.press:active:not(:disabled) { transform: scale(0.97); }
+
+/* Lift: cards that respond to hover */
+.lift { transition: background-color 120ms ease, border-color 120ms ease; }
+.lift:hover { background-color: var(--hover); }
+
+/* Theme change cross-fades colours briefly */
+html.theme-transition, html.theme-transition * { transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+  .skeleton { animation: none; }
+}

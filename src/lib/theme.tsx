@@ -35,6 +35,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [pref]);
 
   const setPref = (p: ThemePref) => {
+    // Cross-fade colours briefly so the switch feels smooth, not a flash.
+    document.documentElement.classList.add("theme-transition");
+    window.setTimeout(() => document.documentElement.classList.remove("theme-transition"), 260);
     setPrefState(p);
     try {
       localStorage.setItem(KEY, p);

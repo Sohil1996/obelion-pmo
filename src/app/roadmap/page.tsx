@@ -6,7 +6,7 @@ import { Page } from "@/components/shell";
 import { Button, ProjectIcon, cx } from "@/components/ui";
 import { useStore } from "@/lib/store";
 import { formatDate, monthShort, parseISO, todayISO } from "@/lib/dates";
-import { byId, milestoneState, releaseDaysLate } from "@/lib/selectors";
+import { byId, isShipped, milestoneState, releaseDaysLate } from "@/lib/selectors";
 
 type Marker = { key: string; x: number; label: string; kind: "milestone" | "release"; state: string; date: string; level: number };
 
@@ -62,7 +62,7 @@ export default function RoadmapPage() {
           x: xOf(r.targetDate),
           label: `v${r.version}`,
           kind: "release" as const,
-          state: r.phase === "Released" ? "Released" : releaseDaysLate(r) > 0 ? "Late" : "Planned",
+          state: isShipped(r) ? "Released" : releaseDaysLate(r) > 0 ? "Late" : "Planned",
           date: r.targetDate,
         })),
     ].sort((a, b) => a.x - b.x);
@@ -79,7 +79,7 @@ export default function RoadmapPage() {
   });
 
   return (
-    <Page width="wide" crumbs={[{ label: "Roadmap" }]}>
+    <Page width="wide" crumbs={[{ label: "Roadmap" }]} skeleton="table">
       <div>
         <h1 className="text-[32px] font-bold leading-tight tracking-[-0.02em] sm:text-4xl">Roadmap</h1>
         <p className="mt-2 text-base text-muted">

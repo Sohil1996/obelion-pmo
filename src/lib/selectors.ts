@@ -1,79 +1,171 @@
 import { daysBetween, todayISO } from "./dates";
 import {
-  GATE_APPROVER,
-  GATE_ROLES,
-  PHASES,
+  GATE_KEEPER,
+  ITEM_PHASES,
+  RACI_ROLES,
+  RELEASE_PHASES,
+  SEVERITIES,
+  PROBABILITIES,
   type AppState,
   type BacklogItem,
-  type GateRole,
   type Kpi,
   type Milestone,
-  type Phase,
   type Project,
+  type RaciRole,
   type Release,
+  type ReleasePhase,
   type Task,
 } from "./types";
 
 /**
- * Every number the UI shows is computed here, from one copy of the data.
- * Screens never count things themselves, so they can't disagree.
+ * Every number and status the UI shows is computed here from one copy of
+ * the data, so screens can't disagree.
  */
 
-export const byId = <T extends { id: string }>(list: T[], id: string | null | undefined) =>
-  id ? list.find((x) => x.id === id) : undefined;
+export const byId = <T extends { id: string }>(list: T[], id: string | null | undefined) => (id ? list.find((x) => x.id === id) : undefined);
 
-/* ── Items ─────────────────────────────────────────── */
+/* ── Releases ─────────────────────────────────── */
 
-export const isDone = (i: BacklogItem) => i.status === "Done" || i.phase === "Released";
+export const releaseIdx = (p: ReleasePhase) => RELEASE_PHASES.indexOf(p);
+export const isShipped = (r: Release | undefined) => !!r && releaseIdx(r.phase) >= releaseIdx("Released");
 
-export function itemTargetDate(s: AppState, i: BacklogItem): string | null {
-  return byId(s.releases, i.releaseId)?.targetDate ?? null;
-}
-
-/** Overdue = not done, and its release's target date has passed. */
-export function isItemOverdue(s: AppState, i: BacklogItem, today = todayISO()): boolean {
-  if (isDone(i)) return false;
-  const t = itemTargetDate(s, i);
-  return !!t && t < today;
-}
-
-/* ── Releases & gates ─────────────────────────────── */
-
-export function nextPhase(p: Phase): Phase | null {
-  const i = PHASES.indexOf(p);
-  return i >= 0 && i < PHASES.length - 1 ? PHASES[i + 1] : null;
-}
-
-export function gateApprover(s: AppState, r: Release): { role: GateRole; userId: string | null } | null {
-  if (!r.gate) return null;
-  const role = GATE_APPROVER[r.gate.to];
-  if (!role) return null;
-  const project = byId(s.projects, r.projectId);
-  return { role, userId: project?.roles[role] ?? null };
-}
-
-export function gateWaitingDays(r: Release, today = todayISO()): number {
-  return r.gate ? daysBetween(r.gate.requestedAt, today) : 0;
+export function nextReleasePhase(p: ReleasePhase): ReleasePhase | null {
+  const i = releaseIdx(p);
+  return i < RELEASE_PHASES.length - 1 ? RELEASE_PHASES[i + 1]! : null;
 }
 
 export function releaseDaysLate(r: Release, today = todayISO()): number {
-  if (r.phase === "Released") return 0;
+  if (isShipped(r)) return 0;
   return Math.max(0, daysBetween(r.targetDate, today));
 }
 
 export function nextRelease(s: AppState, projectId: string): Release | undefined {
-  return s.releases
-    .filter((r) => r.projectId === projectId && r.phase !== "Released")
-    .sort((a, b) => a.targetDate.localeCompare(b.targetDate))[0];
+  return s.releases.filter((r) => r.projectId === projectId && !isShipped(r)).sort((a, b) => a.targetDate.localeCompare(b.targetDate))[0];
 }
 
-/* ── KPIs ─────────────────────────────────────────── */
+export const releaseItems = (s: AppState, r: Release) => s.items.filter((i) => i.releaseId === r.id);
 
-export function kpiOnTarget(k: Kpi): boolean {
-  return k.direction === "higher" ? k.current >= k.target : k.current <= k.target;
+/** Next SemVer for a project: minor bump of the highest version. */
+export function nextVersion(s: AppState, projectId: string, kind: "minor" | "patch" | "major" = "minor"): string {
+  const p = byId(s.projects, projectId);
+  const versions = s.releases.filter((r) => r.projectId === projectId).map((r) => r.version.split(".").map(Number));
+  if (!versions.length) return p?.startVersion ?? "1.0.0";
+  versions.sort((a, b) => a[0]! - b[0]! || a[1]! - b[1]! || a[2]! - b[2]!);
+  const [ma, mi, pa] = versions[versions.length - 1]!;
+  if (kind === "major") return `${ma! + 1}.0.0`;
+  if (kind === "patch") return `${ma}.${mi}.${pa! + 1}`;
+  return `${ma}.${mi! + 1}.0`;
 }
 
-/** 0–1, direction-aware: for "lower is better", 45 vs 15 → 0.33. */
+/* ── Gate readiness: checked from data, or from attached evidence ── */
+
+export interface GateCheck {
+  id: string;
+  label: string;
+  kind: "auto" | "evidence";
+  passed: boolean;
+  detail: string;
+}
+
+export function gateChecks(s: AppState, r: Release): GateCheck[] {
+  const items = releaseItems(s, r).filter((i) => i.type !== "Epic");
+  const ev = (id: string, label: string): GateCheck => {
+    const e = r.evidence[id];
+    return { id, label, kind: "evidence", passed: !!e, detail: e ? `${e.note || "Evidence attached"}` : "Attach a link to the evidence" };
+  };
+  const notIn = (phases: string[]) => items.filter((i) => !phases.includes(i.phase));
+  switch (r.phase) {
+    case "Planning": {
+      const noAc = items.filter((i) => i.acceptance.length === 0);
+      return [
+        { id: "items", label: "The release has items in it", kind: "auto", passed: items.length > 0, detail: `${items.length} items` },
+        { id: "ac", label: "Every item has acceptance criteria", kind: "auto", passed: items.length > 0 && noAc.length === 0, detail: noAc.length ? `${noAc.length} without criteria` : "All items have criteria" },
+        { id: "milestone", label: "Linked to a milestone", kind: "auto", passed: !!r.milestoneId, detail: r.milestoneId ? byId(s.milestones, r.milestoneId)?.title ?? "" : "No milestone linked" },
+        { id: "scope", label: "Scope frozen and agreed with the client", kind: "auto", passed: !!r.scope, detail: r.scope ? `Frozen ${r.scope.frozenAt}` : "Freeze the scope first" },
+      ];
+    }
+    case "In Progress": {
+      const behind = notIn(["Testing", "Ready for UAT"]);
+      const blocked = items.filter((i) => i.status === "Blocked");
+      return [
+        { id: "phase", label: "Every item has reached Testing", kind: "auto", passed: behind.length === 0, detail: behind.length ? `${behind.length} still before Testing` : "All items in Testing or later" },
+        { id: "blocked", label: "No blocked items", kind: "auto", passed: blocked.length === 0, detail: blocked.length ? blocked.map((b) => b.title).join(", ") : "Nothing blocked" },
+      ];
+    }
+    case "Testing": {
+      const notReady = notIn(["Ready for UAT"]);
+      const bugs = items.filter((i) => i.type === "Bug" && i.phase !== "Ready for UAT");
+      return [
+        { id: "ready", label: "Every item is Ready for UAT", kind: "auto", passed: notReady.length === 0, detail: notReady.length ? `${notReady.length} not ready` : "All ready" },
+        { id: "bugs", label: "No open bugs in the release", kind: "auto", passed: bugs.length === 0, detail: bugs.length ? `${bugs.length} open` : "None open" },
+        ev("test-report", "System test report attached"),
+      ];
+    }
+    case "UAT": {
+      const d = scopeDiff(s, r);
+      return [
+        { id: "scope", label: "Delivered scope matches what was agreed", kind: "auto", passed: !!r.scope && d.added.length === 0 && d.removed.length === 0, detail: !r.scope ? "Scope never frozen" : d.added.length || d.removed.length ? `${d.added.length} added, ${d.removed.length} dropped since ${r.scope.frozenAt}` : "No changes since freeze" },
+        ev("uat-signoff", "Client UAT sign-off attached"),
+      ];
+    }
+    case "Pre-Release":
+      return [
+        { id: "notes", label: "Release notes written", kind: "auto", passed: r.notes.trim().length >= 20, detail: r.notes.trim() ? "Written" : "No notes yet" },
+        ev("deploy-plan", "Deployment and rollback plan attached"),
+      ];
+    case "Released":
+      return [{ id: "measure", label: "Post-release measurement recorded", kind: "auto", passed: !!r.measurement, detail: r.measurement ? `${r.measurement.metric}: ${r.measurement.value}` : "Record one number and its source" }];
+    default:
+      return [];
+  }
+}
+
+export function gateKeeper(s: AppState, r: Release): { role: RaciRole; userId: string | null } | null {
+  const role = GATE_KEEPER[r.phase];
+  if (!role) return null;
+  return { role, userId: byId(s.projects, r.projectId)?.roles[role] ?? null };
+}
+
+/* ── Scope snapshot: what was agreed vs what's in the release now ── */
+
+export function scopeDiff(s: AppState, r: Release) {
+  const now = releaseItems(s, r).filter((i) => i.type !== "Epic").map((i) => i.id);
+  const agreed = r.scope?.itemIds ?? [];
+  return {
+    agreed,
+    added: now.filter((id) => !agreed.includes(id)),
+    removed: agreed.filter((id) => !now.includes(id)),
+  };
+}
+
+/* ── Items ────────────────────────────────────── */
+
+export const itemPhaseIdx = (i: BacklogItem) => ITEM_PHASES.indexOf(i.phase);
+
+/** Done = its release has shipped. */
+export const isItemDone = (s: AppState, i: BacklogItem) => isShipped(byId(s.releases, i.releaseId));
+
+export function itemTarget(s: AppState, i: BacklogItem): string | null {
+  return byId(s.releases, i.releaseId)?.targetDate ?? null;
+}
+
+export function isItemOverdue(s: AppState, i: BacklogItem, today = todayISO()): boolean {
+  if (i.type === "Epic" || i.phase === "Ready for UAT" || isItemDone(s, i)) return false;
+  const t = itemTarget(s, i);
+  return !!t && t < today;
+}
+
+/** Item status shown to people: the release phase once the release has taken over. */
+export function itemStage(s: AppState, i: BacklogItem): string {
+  const r = byId(s.releases, i.releaseId);
+  if (r && i.phase === "Ready for UAT" && releaseIdx(r.phase) >= releaseIdx("UAT")) return `In release · ${r.phase}`;
+  return i.phase;
+}
+
+/* ── KPIs ─────────────────────────────────────── */
+
+export const kpiOnTarget = (k: Kpi) => (k.direction === "higher" ? k.current >= k.target : k.current <= k.target);
+
 export function kpiProgress(k: Kpi): number {
   if (k.direction === "higher") return k.target === 0 ? 1 : Math.min(1, Math.max(0, k.current / k.target));
   return k.current === 0 ? 1 : Math.min(1, Math.max(0, k.target / k.current));
@@ -92,7 +184,7 @@ export function kpiGapLabel(k: Kpi): string {
 export const fmtNum = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, ""));
 export const fmtKpi = (v: number, unit: string) => (unit === "%" ? `${fmtNum(v)}%` : unit ? `${fmtNum(v)} ${unit}` : fmtNum(v));
 
-/* ── Milestones ───────────────────────────────────── */
+/* ── Milestones ───────────────────────────────── */
 
 export type MilestoneState = "Done" | "Missed" | "Due soon" | "On track";
 export function milestoneState(m: Milestone, today = todayISO()): MilestoneState {
@@ -102,46 +194,59 @@ export function milestoneState(m: Milestone, today = todayISO()): MilestoneState
   return "On track";
 }
 
-/* ── Roles: separation of duties ──────────────────── */
+/* ── Separation of duties ─────────────────────── */
 
-/**
- * The Tech Lead builds the work. If the same person also approves Testing
- * onwards (QA, DevOps, Business Lead), they sign off their own work.
- */
-export function selfApprovalRoles(p: Project): GateRole[] {
+/** The Tech Lead builds the work; if they also hold QA or DevOps they sign off their own build. */
+export function selfApprovalRoles(p: Project): RaciRole[] {
   const tech = p.roles["Tech Lead"];
   if (!tech) return [];
-  return (["QA Lead", "DevOps Lead", "Business Lead"] as GateRole[]).filter((r) => p.roles[r] === tech);
+  return (["QA Lead", "DevOps Lead"] as RaciRole[]).filter((r) => p.roles[r] === tech);
+}
+export const rolesHeldBy = (p: Project, userId: string) => RACI_ROLES.filter((r) => p.roles[r] === userId);
+
+/* ── Traceability ─────────────────────────────── */
+
+export function traceability(s: AppState, projectId: string) {
+  const objectives = s.objectives.filter((o) => o.projectId === projectId);
+  const kpis = s.kpis.filter((k) => k.projectId === projectId);
+  const items = s.items.filter((i) => i.projectId === projectId && i.type !== "Epic");
+  const releases = s.releases.filter((r) => r.projectId === projectId);
+  const milestones = s.milestones.filter((m) => m.projectId === projectId);
+  return {
+    objectives,
+    kpis,
+    items,
+    releases,
+    milestones,
+    objectivesNoKpi: objectives.filter((o) => !kpis.some((k) => k.objectiveId === o.id)),
+    kpisNoItems: kpis.filter((k) => !s.items.some((i) => i.kpiId === k.id || (i.epicId && byId(s.items, i.epicId)?.kpiId === k.id))),
+    itemsNoKpi: items.filter((i) => !i.kpiId && !(i.epicId && byId(s.items, i.epicId)?.kpiId)),
+    itemsNoRelease: items.filter((i) => !i.releaseId),
+    releasesNoMilestone: releases.filter((r) => !r.milestoneId),
+    itemsNoCriteria: items.filter((i) => i.acceptance.length === 0),
+  };
 }
 
-export function rolesHeldBy(p: Project, userId: string): GateRole[] {
-  return GATE_ROLES.filter((r) => p.roles[r] === userId);
-}
-
-/* ── Project summary ──────────────────────────────── */
+/* ── Project summary ──────────────────────────── */
 
 export function projectStats(s: AppState, projectId: string, today = todayISO()) {
-  const items = s.items.filter((i) => i.projectId === projectId);
-  const done = items.filter(isDone).length;
+  const items = s.items.filter((i) => i.projectId === projectId && i.type !== "Epic");
+  const done = items.filter((i) => isItemDone(s, i)).length;
   const overdue = items.filter((i) => isItemOverdue(s, i, today));
   const blocked = items.filter((i) => i.status === "Blocked");
   const kpis = s.kpis.filter((k) => k.projectId === projectId);
-  const objectives = s.objectives.filter((o) => o.projectId === projectId);
-  const pendingGates = s.releases.filter((r) => r.projectId === projectId && r.gate);
-  const oldestGate = pendingGates.sort((a, b) => a.gate!.requestedAt.localeCompare(b.gate!.requestedAt))[0];
-  const openRaid = s.raid.filter((r) => r.projectId === projectId && r.status === "Open");
+  const gates = s.releases.filter((r) => r.projectId === projectId && r.gate);
+  const oldestGate = [...gates].sort((a, b) => a.gate!.requestedAt.localeCompare(b.gate!.requestedAt))[0];
+  const openRaid = s.raid.filter((r) => r.projectId === projectId && r.status !== "Closed");
   const project = byId(s.projects, projectId);
-  const assignedRoles = project ? GATE_ROLES.filter((r) => project.roles[r]).length : 0;
-
-  // Health: simple, explainable blend shown in the UI caption.
+  const assigned = project ? RACI_ROLES.filter((r) => project.roles[r]).length : 0;
+  const t = traceability(s, projectId);
   const parts = [
     items.length ? 1 - overdue.length / items.length : 1,
     items.length ? 1 - blocked.length / items.length : 1,
     kpis.length ? kpis.filter(kpiOnTarget).length / kpis.length : 1,
-    assignedRoles / GATE_ROLES.length,
+    assigned / RACI_ROLES.length,
   ];
-  const health = Math.round((parts.reduce((a, b) => a + b, 0) / parts.length) * 100);
-
   return {
     total: items.length,
     done,
@@ -150,16 +255,20 @@ export function projectStats(s: AppState, projectId: string, today = todayISO())
     blocked,
     kpis,
     kpisOnTarget: kpis.filter(kpiOnTarget).length,
-    objectives,
-    objectivesWithoutKpi: objectives.filter((o) => o.kpiIds.length === 0).length,
+    objectives: t.objectives,
+    objectivesNoKpi: t.objectivesNoKpi.length,
     oldestGate,
     openRaid,
-    assignedRoles,
-    health,
+    assigned,
+    health: Math.round((parts.reduce((a, b) => a + b, 0) / parts.length) * 100),
   };
 }
 
-/* ── Needs you ────────────────────────────────────── */
+export function healthTone(h: number) {
+  return h >= 75 ? "green" : h >= 50 ? "yellow" : "red";
+}
+
+/* ── Needs you ────────────────────────────────── */
 
 export type NeedKind = "Approval" | "Blocked" | "Overdue";
 export interface Need {
@@ -171,73 +280,90 @@ export interface Need {
   since: string;
   sortDays: number;
   href: string;
+  releaseId?: string;
+  itemId?: string;
+  ready?: boolean;
 }
 
-/** What the person must act on: gates they approve, and blocked/overdue work in projects they lead or own. */
 export function needsYou(s: AppState, userId: string, today = todayISO()): Need[] {
   const out: Need[] = [];
   for (const r of s.releases) {
-    const a = gateApprover(s, r);
-    if (a && a.userId === userId) {
-      const d = gateWaitingDays(r, today);
-      out.push({
-        key: `gate-${r.id}`,
-        kind: "Approval",
-        title: `Release v${r.version}: move to ${r.gate!.to}`,
-        subtitle: `Gate · you approve as ${a.role}`,
-        projectId: r.projectId,
-        since: `Waiting ${d} days`,
-        sortDays: d + 10_000,
-        href: `/projects/${r.projectId}?tab=releases`,
-      });
-    }
+    if (!r.gate) continue;
+    const k = gateKeeper(s, r);
+    if (!k || k.userId !== userId) continue;
+    const d = daysBetween(r.gate.requestedAt, today);
+    const checks = gateChecks(s, r);
+    const failing = checks.filter((c) => !c.passed).length;
+    const to = nextReleasePhase(r.phase);
+    out.push({
+      key: `gate-${r.id}`,
+      kind: "Approval",
+      title: `v${r.version} ${r.name}: ${r.phase} → ${to}`,
+      subtitle: failing ? `You approve as ${k.role} · ${failing} of ${checks.length} checks not met` : `You approve as ${k.role} · all checks met`,
+      projectId: r.projectId,
+      since: `Waiting ${d} days`,
+      sortDays: d + 10_000,
+      href: `/projects/${r.projectId}?tab=releases&release=${r.id}`,
+      releaseId: r.id,
+      ready: failing === 0,
+    });
   }
-  const mine = (i: BacklogItem) => {
-    const p = byId(s.projects, i.projectId);
-    return i.ownerId === userId || p?.leadId === userId;
-  };
+  const mine = (i: BacklogItem) => i.ownerId === userId || byId(s.projects, i.projectId)?.leadId === userId;
   for (const i of s.items) {
-    if (!mine(i)) continue;
+    if (!mine(i) || i.type === "Epic") continue;
     if (i.status === "Blocked") {
       const d = i.blockedSince ? daysBetween(i.blockedSince, today) : 0;
-      out.push({
-        key: `blk-${i.id}`,
-        kind: "Blocked",
-        title: i.title,
-        subtitle: `${i.code} · ${i.phase}`,
-        projectId: i.projectId,
-        since: i.blockedSince ? `Blocked ${d} days` : "Blocked",
-        sortDays: d + 5_000,
-        href: `/projects/${i.projectId}?tab=backlog&item=${i.id}`,
-      });
+      out.push({ key: `blk-${i.id}`, kind: "Blocked", title: i.title, subtitle: `${i.code} · ${i.phase}`, projectId: i.projectId, since: i.blockedSince ? `Blocked ${d} days` : "Blocked", sortDays: d + 5_000, href: `/projects/${i.projectId}?tab=backlog&item=${i.id}`, itemId: i.id });
     } else if (isItemOverdue(s, i, today)) {
-      const t = itemTargetDate(s, i)!;
+      const t = itemTarget(s, i)!;
       const d = daysBetween(t, today);
-      const rel = byId(s.releases, i.releaseId);
-      out.push({
-        key: `od-${i.id}`,
-        kind: "Overdue",
-        title: i.title,
-        subtitle: `${i.code} · in v${rel?.version}`,
-        projectId: i.projectId,
-        since: `${d} days past target`,
-        sortDays: d,
-        href: `/projects/${i.projectId}?tab=backlog&item=${i.id}`,
-      });
+      out.push({ key: `od-${i.id}`, kind: "Overdue", title: i.title, subtitle: `${i.code} · ${i.phase} · in v${byId(s.releases, i.releaseId)?.version}`, projectId: i.projectId, since: `${d} days past target`, sortDays: d, href: `/projects/${i.projectId}?tab=backlog&item=${i.id}`, itemId: i.id });
     }
   }
   return out.sort((a, b) => b.sortDays - a.sortDays);
 }
 
-/* ── Tasks ────────────────────────────────────────── */
+/* ── Drift radar: late releases and the cause ── */
+
+export function driftRadar(s: AppState, today = todayISO()) {
+  return s.releases
+    .filter((r) => releaseDaysLate(r, today) > 0)
+    .map((r) => {
+      const items = releaseItems(s, r);
+      const blocked = items.filter((i) => i.status === "Blocked");
+      const behind = items.filter((i) => i.type !== "Epic" && i.phase !== "Ready for UAT");
+      const k = gateKeeper(s, r);
+      const cause = blocked.length
+        ? `Blocked: ${blocked.map((b) => b.title).join(", ")}`
+        : r.gate
+          ? `Gate waiting ${daysBetween(r.gate.requestedAt, today)} days on ${k?.role}`
+          : behind.length
+            ? `${behind.length} items not ready`
+            : "Waiting to request the next gate";
+      return { release: r, days: releaseDaysLate(r, today), cause };
+    })
+    .sort((a, b) => b.days - a.days);
+}
+
+/* ── RAID heatmap ─────────────────────────────── */
+
+export function raidScore(sev: string, prob: string) {
+  return (SEVERITIES.indexOf(sev as never) + 1) * (PROBABILITIES.indexOf(prob as never) + 1);
+}
+
+/* ── Workload ─────────────────────────────────── */
+
+export function workload(s: AppState, userId: string, today = todayISO()) {
+  const items = s.items.filter((i) => i.ownerId === userId && i.type !== "Epic" && !isItemDone(s, i) && i.status !== "Done");
+  const tasks = s.tasks.filter((t) => t.assigneeId === userId && t.status !== "Done");
+  const roles = s.projects.flatMap((p) => rolesHeldBy(p, userId).map((r) => ({ project: p, role: r })));
+  return { items, tasks, overdue: tasks.filter((t) => t.due < today).length + items.filter((i) => isItemOverdue(s, i, today)).length, roles, load: items.length + tasks.length };
+}
+
+/* ── Tasks ────────────────────────────────────── */
 
 export const isTaskOverdue = (t: Task, today = todayISO()) => t.status !== "Done" && t.due < today;
 
 export function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join("");
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 }

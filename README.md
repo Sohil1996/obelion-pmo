@@ -1,8 +1,10 @@
 # Obelion PMO — prototype
 
-A clickable, fully working prototype of the Obelion PMO workspace, rebuilt with a Notion-style design system and light/dark themes.
+A clickable, working prototype of the Obelion PMO revamp: Notion-style design, light and dark themes, and the PMO chain from vision to signed-off release.
 
-Everything works in the browser: approving gates, moving backlog items, creating tasks, dragging cards, assigning roles, editing KPIs, adding milestones, releases, RAID entries and clients. Changes are saved in the browser (`localStorage`), so each person who opens the link gets their own copy of the demo data. **Settings → Reset demo data** restores the original sample data.
+Sign in with any demo account (password `demo1234`). Everything works in the browser — gates with evidence, scope snapshots, decisions, backlog and boards, Copilot proposals, reports, team workload, GitHub configuration — and is saved in that browser (`localStorage`). **Settings → Workspace → Reset demo data** restores the sample data. GitHub sync, AI and email are simulated.
+
+See [docs/REVAMP-NOTES.md](docs/REVAMP-NOTES.md) for the site map and how every flow changed from the live product.
 
 ## Run it locally
 
@@ -35,23 +37,25 @@ src/
   app/
     globals.css          Design tokens (light + dark) and Tailwind theme mapping
     layout.tsx           Root layout, no-flash theme script
-    page.tsx             Home — "Needs you", KPIs off target, milestones, activity
-    tasks/               My tasks — Table, Board (drag and drop), Calendar
-    projects/[id]/       Project page with tabs: Overview, Backlog, Milestones,
-                         Releases, RAID, KPIs, People, Settings
-    roadmap/             Cross-project timeline (months / quarters)
-    clients/             Client list and detail
-    settings/            Theme (light / dark / system), team, reset demo data
-    design-system/       Live token and component reference
+    login/               Sign in, forgot password, demo accounts
+    page.tsx             Home — capture, briefing, Needs you, drift radar
+    tasks/ work/         Tasks (mine/team) and the cross-project Work board
+    projects/            All projects + project page (grouped tabs)
+    roadmap/ decisions/ reports/ clients/ team/ settings/ profile/
   components/
-    ui.tsx               Design-system components (Button, Tag, Tabs, Modal, …)
-    shell.tsx            Sidebar, top bar, ⌘K search, toasts
-    task-modal.tsx
+    ui.tsx               Design-system components (Button, Tag, Tabs, Drawer, Menu, Skeleton…)
+    shell.tsx            Collapsible sidebar, header, ⌘K, notifications, toasts
+    item-drawer.tsx      Backlog item details, opened via ?item=
+    kanban.tsx           Drag-and-drop board
+    decision-log.tsx     Decisions with supersede
+    copilot-panel.tsx    Copilot (answers with sources; changes need confirmation)
+    project-wizard.tsx   New project in 4 steps
     project/             Project tab components
   lib/
     types.ts             Data model and the single lifecycle (PHASES)
     seed.ts              Demo data — edit freely, bump SEED_VERSION to refresh browsers
-    selectors.ts         Every count and status the UI shows is computed here
+    selectors.ts         Every count, status and gate check is computed here
+    copilot.ts           Copilot rules (prototype)
     store.tsx            App state, actions and browser persistence
     theme.tsx            Theme preference
     dates.ts             One date format everywhere ("30 Sep 2026")
@@ -63,7 +67,8 @@ src/
 - **Type:** Inter (self-hosted via `@fontsource-variable/inter`). Title 36/700, heading 20/600, body 14, caption 12.
 - **Colour:** warm greys, one blue accent. Status colours always come with a word (a tag says "Overdue", it's never just orange).
 - **Brand:** `public/brand/` holds the Obelion PMO logo for light and dark backgrounds and the app icon. `src/app/icon.svg` is the favicon (it follows the browser's light/dark setting) and `src/app/apple-icon.png` is the home-screen icon.
-- **Components** live in `src/components/ui.tsx`; `/design-system` shows them in both themes.
+- **Components** live in `src/components/ui.tsx`.
+- **Motion:** quick (120–220 ms) for interaction, slow shimmer (1.6 s) for loading skeletons, all disabled under reduce-motion. Scrollbars appear only while scrolling.
 
 ## Product rules the prototype enforces
 

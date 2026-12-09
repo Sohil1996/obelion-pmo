@@ -1,233 +1,303 @@
-import type { AppState, BacklogItem, GateRole, Phase, Priority, ItemStatus } from "./types";
+import type { AppState, BacklogItem, ItemPhase, ItemStatus, ItemType, Priority, RaciRole } from "./types";
 
 /**
- * Demo data. Everything the app shows is derived from this, so a number
- * means the same thing on every screen. Edit freely; bump SEED_VERSION to
- * force browsers to drop their saved copy.
+ * Demo workspace. Everything on screen is computed from this.
+ * Bump SEED_VERSION when you change it so browsers drop their saved copy.
  */
-export const SEED_VERSION = 4;
+export const SEED_VERSION = 10;
 
-const roles = (r: Partial<Record<GateRole, string | null>>): Record<GateRole, string | null> => ({
-  "Product Owner": null,
+const roles = (r: Partial<Record<RaciRole, string | null>>): Record<RaciRole, string | null> => ({
   "Product Manager": null,
+  "Product Owner": null,
   "Tech Lead": null,
   "QA Lead": null,
   "DevOps Lead": null,
-  "Business Lead": null,
   ...r,
 });
 
 let n = 0;
-const perPrefix: Record<string, number> = {};
-const item = (
-  projectId: string,
-  prefix: string,
-  title: string,
-  phase: Phase,
-  status: ItemStatus,
-  priority: Priority,
-  releaseId: string | null,
-  extra: Partial<BacklogItem> = {},
-): BacklogItem => {
+const counters: Record<string, number> = {};
+type Extra = Partial<BacklogItem>;
+function item(projectId: string, prefix: string, type: ItemType, title: string, phase: ItemPhase, status: ItemStatus, priority: Priority, releaseId: string | null, extra: Extra = {}): BacklogItem {
   n += 1;
-  perPrefix[prefix] = (perPrefix[prefix] ?? 0) + 1;
+  counters[prefix] = (counters[prefix] ?? 0) + 1;
   return {
     id: `itm-${n}`,
     projectId,
-    code: `${prefix}-${String(perPrefix[prefix]).padStart(3, "0")}`,
+    code: `${prefix}-${counters[prefix]}`,
+    type,
     title,
+    description: "",
+    acceptance: [],
     phase,
     status,
     priority,
     releaseId,
     ownerId: "u-rana",
+    epicId: null,
+    personaId: null,
     kpiId: null,
+    points: null,
+    tags: [],
+    dependsOn: [],
+    source: "Internal",
+    github: null,
+    comments: [],
+    createdAt: "2026-05-01",
     ...extra,
   };
-};
+}
 
 export function createSeed(): AppState {
   n = 0;
-  for (const k of Object.keys(perPrefix)) delete perPrefix[k];
-  const pnu = "p-pnu";
-  const cg = "p-cloudgate";
-  const go = "p-go";
-  const ts = "p-tasama";
-  const mob = "p-mobile";
-  const bt = "p-beetline";
+  for (const k of Object.keys(counters)) delete counters[k];
+
+  const pnu = "p-pnu", cg = "p-cloudgate", go = "p-go", ts = "p-tasama", mob = "p-mobile", bt = "p-beetline";
+  const ac = (...a: string[]) => ({ acceptance: a });
 
   const items: BacklogItem[] = [
-    // PNU Cloud — 24 items
-    item(pnu, "PNU", "Multi-cloud usage dashboard", "Released", "Done", "High", "r-pnu-090", { kpiId: "k-selfservice" }),
-    item(pnu, "PNU", "Bilingual Arabic and English interface", "Released", "Done", "High", "r-pnu-090"),
-    item(pnu, "PNU", "Single sign-on with university directory", "Released", "Done", "Critical", "r-pnu-090"),
-    item(pnu, "PNU", "Immutable audit trail", "Pre-release", "In progress", "Critical", "r-pnu-100"),
-    item(pnu, "PNU", "Cost alerts by department", "UAT", "In progress", "High", "r-pnu-100", { kpiId: "k-selfservice" }),
-    item(pnu, "PNU", "Self-service VM requests", "UAT", "In progress", "High", "r-pnu-100", { kpiId: "k-selfservice" }),
-    item(pnu, "PNU", "Incident paging integration", "Testing", "In progress", "High", "r-pnu-100", { kpiId: "k-incident" }),
-    item(pnu, "PNU", "Enable write actions", "Development", "Blocked", "Critical", "r-pnu-100", { blockedSince: "2026-11-18" }),
-    item(pnu, "PNU", "Uptime status page", "Development", "In progress", "Medium", "r-pnu-100", { kpiId: "k-uptime" }),
-    item(pnu, "PNU", "Quota management per faculty", "Development", "Todo", "Medium", "r-pnu-100"),
-    ...[
-      "Backup policy templates",
-      "Chargeback reports",
-      "Tag governance rules",
-      "Approval workflow for large VMs",
-      "Arabic PDF export",
-      "Tenant onboarding wizard",
-      "Disaster recovery runbook",
-      "NCA ECC control mapping",
-      "Usage forecasting",
-      "Service catalogue",
-      "Mobile notifications",
-      "Data residency report",
-      "Researcher sandbox accounts",
-      "Retention policy settings",
-    ].map((t, i) => item(pnu, "PNU", t, "Requirements", "Todo", i < 4 ? "High" : "Medium", i < 6 ? "r-pnu-110" : null)),
+    // ── PNU Cloud ─────────────────────────────
+    item(pnu, "PNU", "Epic", "Self-service provisioning", "Development", "In progress", "Critical", null, { id: "e-pnu-1", description: "Faculties request and manage their own cloud resources without raising a ticket.", kpiId: "k-selfservice" }),
+    item(pnu, "PNU", "Epic", "Governance and compliance", "Development", "In progress", "High", null, { id: "e-pnu-2", description: "Everything an NCA ECC auditor needs, recorded as it happens." }),
+    item(pnu, "PNU", "Epic", "Observability", "Development", "In progress", "High", null, { id: "e-pnu-3", kpiId: "k-uptime" }),
+    // v0.9.0 — released
+    item(pnu, "PNU", "Feature", "Multi-cloud usage dashboard", "Ready for UAT", "Done", "High", "r-pnu-090", { epicId: "e-pnu-1", kpiId: "k-selfservice", personaId: "ps-1", github: { number: 12, state: "closed" }, ...ac("Shows spend per faculty for the last 90 days", "Loads in under 2 seconds for 50 faculties") }),
+    item(pnu, "PNU", "Feature", "Bilingual Arabic and English interface", "Ready for UAT", "Done", "High", "r-pnu-090", { epicId: "e-pnu-1", github: { number: 14, state: "closed" }, ...ac("Every screen switches language without reload", "Right-to-left layout in Arabic") }),
+    item(pnu, "PNU", "Story", "Single sign-on with university directory", "Ready for UAT", "Done", "Critical", "r-pnu-090", { epicId: "e-pnu-2", github: { number: 15, state: "closed" }, ...ac("Staff sign in with their university account", "Leavers lose access within 1 hour") }),
+    // v1.0.0 — in progress
+    item(pnu, "PNU", "Feature", "Immutable audit trail", "Testing", "In progress", "Critical", "r-pnu-100", { epicId: "e-pnu-2", ownerId: "u-kareem", github: { number: 21, state: "open" }, ...ac("Every admin action is recorded with who, what and when", "Records cannot be edited or deleted from the interface") }),
+    item(pnu, "PNU", "Feature", "Cost alerts by department", "Ready for UAT", "Done", "High", "r-pnu-100", { epicId: "e-pnu-1", kpiId: "k-selfservice", personaId: "ps-1", github: { number: 22, state: "closed" }, ...ac("Department head gets an email at 80% of budget") }),
+    item(pnu, "PNU", "Feature", "Self-service VM requests", "Ready for UAT", "Done", "High", "r-pnu-100", { epicId: "e-pnu-1", kpiId: "k-selfservice", personaId: "ps-2", source: "Client request", github: { number: 23, state: "closed" }, ...ac("A researcher can request a VM in under 3 minutes", "Requests above 16 vCPU need approval") }),
+    item(pnu, "PNU", "Feature", "Incident paging integration", "Testing", "In progress", "High", "r-pnu-100", { epicId: "e-pnu-3", kpiId: "k-incident", ownerId: "u-lina", github: { number: 24, state: "open" }, ...ac("On-call engineer is paged within 1 minute of a P1") }),
+    item(pnu, "PNU", "Feature", "Enable write actions", "Development", "Blocked", "Critical", "r-pnu-100", { epicId: "e-pnu-1", blockedSince: "2026-11-18", github: { number: 25, state: "open" }, description: "Let faculty admins start, stop and resize their own VMs.", ...ac("Admins can start, stop and resize VMs they own"), comments: [{ id: "c1", userId: "u-rana", at: "2026-11-18T09:12:00Z", text: "Blocked until NITC security approves the permission model. Raised in RAID." }] }),
+    item(pnu, "PNU", "Feature", "Uptime status page", "Development", "In progress", "Medium", "r-pnu-100", { epicId: "e-pnu-3", kpiId: "k-uptime", ownerId: "u-kareem", github: { number: 26, state: "open" } }),
+    item(pnu, "PNU", "Bug", "Sign-in loops on Safari", "Testing", "In progress", "High", "r-pnu-100", { epicId: "e-pnu-2", ownerId: "u-lina", github: { number: 31, state: "open" }, ...ac("Sign-in completes on Safari 17 and 18") }),
+    item(pnu, "PNU", "Feature", "Quota management per faculty", "Development", "Todo", "Medium", "r-pnu-100", { epicId: "e-pnu-1", source: "Client request", createdAt: "2026-09-01", dependsOn: ["itm-11"] }),
+    // later
+    ...["Backup policy templates", "Chargeback reports", "Tag governance rules", "Approval workflow for large VMs", "NCA ECC control mapping", "Data residency report"].map((t, i) =>
+      item(pnu, "PNU", i === 4 ? "Story" : "Feature", t, i < 2 ? "Design" : "Requirements", "Todo", i < 3 ? "High" : "Medium", i < 4 ? "r-pnu-110" : null, { epicId: i === 4 || i === 5 ? "e-pnu-2" : "e-pnu-1" }),
+    ),
 
-    // CloudGate Platform
-    item(cg, "CG", "Marketplace catalogue", "UAT", "In progress", "High", "r-cg-090", { ownerId: "u-fatima" }),
-    item(cg, "CG", "Vendor onboarding", "UAT", "In progress", "Medium", "r-cg-090", { ownerId: "u-fatima" }),
-    item(cg, "CG", "Billing & Payments", "Development", "In progress", "Critical", "r-cg-100", { ownerId: "u-kareem" }),
-    item(cg, "CG", "Invoice PDF generation", "Development", "Todo", "High", "r-cg-100", { ownerId: "u-kareem" }),
-    item(cg, "CG", "Usage metering", "Testing", "In progress", "High", "r-cg-100", { ownerId: "u-kareem" }),
-    item(cg, "CG", "Partner API keys", "Requirements", "Todo", "Medium", null, { ownerId: "u-fatima" }),
-    item(cg, "CG", "Role-based access", "Released", "Done", "High", null, { ownerId: "u-fatima" }),
+    // ── CloudGate Platform ───────────────────
+    item(cg, "CG", "Epic", "Marketplace", "Testing", "In progress", "High", null, { id: "e-cg-1", ownerId: "u-fatima" }),
+    item(cg, "CG", "Feature", "Marketplace catalogue", "Ready for UAT", "Done", "High", "r-cg-090", { epicId: "e-cg-1", ownerId: "u-fatima", github: { number: 40, state: "closed" }, ...ac("Buyers can filter vendors by category and price") }),
+    item(cg, "CG", "Feature", "Vendor onboarding", "Ready for UAT", "Done", "Medium", "r-cg-090", { epicId: "e-cg-1", ownerId: "u-fatima", github: { number: 41, state: "closed" }, ...ac("A vendor completes onboarding in one session") }),
+    item(cg, "CG", "Feature", "Billing & Payments", "Development", "In progress", "Critical", "r-cg-100", { ownerId: "u-kareem", github: { number: 52, state: "open" }, ...ac("Supports mada and card payments") }),
+    item(cg, "CG", "Feature", "Invoice PDF generation", "Development", "Todo", "High", "r-cg-100", { ownerId: "u-kareem" }),
+    item(cg, "CG", "Feature", "Usage metering", "Testing", "In progress", "High", "r-cg-100", { ownerId: "u-kareem", github: { number: 54, state: "open" } }),
+    item(cg, "CG", "Story", "Partner API keys", "Requirements", "Todo", "Medium", null, { ownerId: "u-fatima" }),
 
-    // GO Telecom Integration
-    item(go, "GO", "GO API Connector", "Development", "In progress", "Critical", "r-go-100"),
-    item(go, "GO", "SIM provisioning sync", "Development", "Todo", "High", "r-go-100"),
-    item(go, "GO", "Number porting status feed", "Requirements", "Todo", "Medium", null),
+    // ── GO Telecom ───────────────────────────
+    item(go, "GO", "Feature", "GO API Connector", "Development", "In progress", "Critical", "r-go-100", { ownerId: "u-kareem" }),
+    item(go, "GO", "Feature", "SIM provisioning sync", "Development", "Todo", "High", "r-go-100", { ownerId: "u-kareem" }),
+    item(go, "GO", "Story", "Number porting status feed", "Requirements", "Todo", "Medium", null),
 
-    // TASAMA Multi-Cloud
-    item(ts, "TS", "AWS Aggregation", "Testing", "In progress", "High", "r-ts-100", { ownerId: "u-lina" }),
-    item(ts, "TS", "Azure Aggregation", "Development", "In progress", "High", "r-ts-100", { ownerId: "u-lina" }),
-    item(ts, "TS", "Unified cost explorer", "Design", "Todo", "Medium", null, { ownerId: "u-lina" }),
+    // ── TASAMA ───────────────────────────────
+    item(ts, "TS", "Feature", "AWS Aggregation", "Testing", "In progress", "High", "r-ts-100", { ownerId: "u-lina" }),
+    item(ts, "TS", "Feature", "Azure Aggregation", "Development", "In progress", "High", "r-ts-100", { ownerId: "u-lina" }),
+    item(ts, "TS", "Feature", "Unified cost explorer", "Design", "Todo", "Medium", null, { ownerId: "u-lina" }),
 
-    // PNU Mobile App
-    item(mob, "MOB", "Student login", "Design", "In progress", "High", null, { ownerId: "u-kareem" }),
-    item(mob, "MOB", "Course timetable", "Requirements", "Todo", "Medium", null, { ownerId: "u-kareem" }),
-
-    // Beetline System
-    item(bt, "BT", "Order intake form", "Requirements", "Todo", "Medium", null, { ownerId: "u-lina" }),
+    // ── Mobile / Beetline ────────────────────
+    item(mob, "MOB", "Feature", "Student login", "Design", "In progress", "High", null, { ownerId: "u-kareem" }),
+    item(mob, "MOB", "Feature", "Course timetable", "Requirements", "Todo", "Medium", null, { ownerId: "u-kareem" }),
+    item(bt, "BT", "Feature", "Order intake form", "Requirements", "Todo", "Medium", null, { ownerId: "u-lina" }),
   ];
+
+  const scope100 = items.filter((i) => i.releaseId === "r-pnu-100" && i.title !== "Quota management per faculty").map((i) => i.id);
+  const scopeCg = items.filter((i) => i.releaseId === "r-cg-090").map((i) => i.id);
+
+  const gh = (repo: string, prefix: string, connected: boolean) => ({
+    connected,
+    repo,
+    board: connected ? `${prefix} Delivery` : "",
+    prefix,
+    exportPhase: connected ? ("Development" as ItemPhase) : null,
+    labels: connected ? `${prefix.toLowerCase()},pmo` : "",
+    includeAcceptance: true,
+    lastSync: connected ? "2026-12-08T22:00:00Z" : null,
+  });
 
   return {
     version: SEED_VERSION,
+    workspace: { name: "Opex PMO" },
     currentUserId: "u-rana",
+    readNotificationsAt: null,
     users: [
-      { id: "u-rana", name: "Rana Khalil", email: "rana@opex.com.sa", tone: "purple" },
-      { id: "u-fatima", name: "Fatima Al-Zahra", email: "fatima@opex.com.sa", tone: "pink" },
-      { id: "u-kareem", name: "Kareem Mansour", email: "kareem@opex.com.sa", tone: "blue" },
-      { id: "u-lina", name: "Lina Saeed", email: "lina@opex.com.sa", tone: "green" },
+      { id: "u-rana", name: "Rana Khalil", email: "rana@opex.com.sa", password: "demo1234", tone: "purple", role: "Owner", title: "Head of PMO", department: "PMO", active: true },
+      { id: "u-ahmed", name: "Ahmed Saad", email: "saad@obelion.ai", password: "demo1234", tone: "orange", role: "Admin", title: "Platform lead", department: "Engineering", active: true },
+      { id: "u-fatima", name: "Fatima Al-Zahra", email: "fatima@opex.com.sa", password: "demo1234", tone: "pink", role: "Account manager", title: "Account manager", department: "Delivery", active: true },
+      { id: "u-kareem", name: "Kareem Mansour", email: "kareem@opex.com.sa", password: "demo1234", tone: "blue", role: "Project manager", title: "Engineering manager", department: "Engineering", active: true },
+      { id: "u-lina", name: "Lina Saeed", email: "lina@opex.com.sa", password: "demo1234", tone: "green", role: "Member", title: "QA lead", department: "Quality", active: true },
     ],
     clients: [
-      { id: "c-nitc", name: "NITC / PNU", contactName: "Aldaana Almuqrin", contactEmail: "contact@nitc.example", industry: "Government" },
-      { id: "c-go", name: "GO Telecom", contactName: "", contactEmail: "", industry: "Telecom" },
-      { id: "c-tasama", name: "TASAMA", contactName: "Procurement office", contactEmail: "pmo@tasama.example", industry: "Technology" },
-      { id: "c-yotta", name: "Yotta", contactName: "Delivery team", contactEmail: "delivery@yotta.example", industry: "Education" },
-      { id: "c-beetline", name: "Beetline", contactName: "Operations", contactEmail: "ops@beetline.example", industry: "Logistics" },
-      { id: "c-donatella", name: "Donatella", contactName: "", contactEmail: "", industry: "Retail" },
+      { id: "c-nitc", name: "NITC / PNU", contactName: "Aldaana Almuqrin", contactEmail: "a.almuqrin@nitc.example", industry: "Government", accountManagerId: "u-fatima", portal: { enabled: true, issuedAt: "2026-06-01" } },
+      { id: "c-go", name: "GO Telecom", contactName: "", contactEmail: "", industry: "Telecom", accountManagerId: "u-fatima", portal: { enabled: false, issuedAt: null } },
+      { id: "c-tasama", name: "TASAMA", contactName: "Procurement office", contactEmail: "pmo@tasama.example", industry: "Technology", accountManagerId: "u-rana", portal: { enabled: false, issuedAt: null } },
+      { id: "c-yotta", name: "Yotta", contactName: "Delivery team", contactEmail: "delivery@yotta.example", industry: "Education", accountManagerId: null, portal: { enabled: false, issuedAt: null } },
+      { id: "c-beetline", name: "Beetline", contactName: "Operations", contactEmail: "ops@beetline.example", industry: "Logistics", accountManagerId: null, portal: { enabled: false, issuedAt: null } },
+      { id: "c-donatella", name: "Donatella", contactName: "", contactEmail: "", industry: "Retail", accountManagerId: null, portal: { enabled: false, issuedAt: null } },
     ],
     projects: [
       {
-        id: pnu, name: "PNU Cloud", letter: "P", tone: "purple", clientId: "c-nitc", leadId: "u-rana", status: "Active",
+        id: pnu, name: "PNU Cloud", letter: "P", tone: "purple", clientId: "c-nitc", leadId: "u-rana", status: "Active", createdAt: "2026-01-10", startVersion: "0.9.0",
         description: "Self-service private cloud for Princess Nourah University faculties and research groups.",
-        roles: roles({ "Product Owner": "u-rana", "Product Manager": "u-rana", "Tech Lead": "u-rana", "QA Lead": "u-rana", "DevOps Lead": "u-rana" }),
-        github: { repo: "", prefix: "PNU", autoExport: false },
+        vision: "Every faculty and research group at PNU gets the computing it needs in minutes, not weeks, with spend and compliance visible to the university at all times.",
+        roles: roles({ "Product Manager": "u-rana", "Product Owner": "u-rana", "Tech Lead": "u-rana", "QA Lead": "u-rana", "DevOps Lead": "u-rana" }),
+        github: gh("opex/pnu-cloud", "PNU", true),
+        resources: [
+          { id: "rs1", kind: "Brief", label: "Project brief and scope", url: "https://docs.example.com/pnu-cloud/brief" },
+          { id: "rs2", kind: "Docs", label: "Business requirements (BRD v2)", url: "https://docs.example.com/pnu-cloud/brd" },
+          { id: "rs3", kind: "Figma", label: "Self-service portal designs", url: "https://figma.com/file/pnu-cloud" },
+        ],
         environments: [
           { id: "e1", name: "Staging", url: "https://staging.pnu-cloud.example", status: "Healthy" },
           { id: "e2", name: "Production", url: "https://pnu-cloud.example", status: "Degraded" },
         ],
       },
       {
-        id: cg, name: "CloudGate Platform", letter: "C", tone: "blue", clientId: "c-nitc", leadId: "u-fatima", status: "Active",
+        id: cg, name: "CloudGate Platform", letter: "C", tone: "blue", clientId: "c-nitc", leadId: "u-fatima", status: "Active", createdAt: "2026-03-02", startVersion: "0.9.0",
         description: "Cloud marketplace and billing gateway for government entities.",
-        roles: roles({ "Product Owner": "u-fatima", "Product Manager": "u-rana", "Tech Lead": "u-kareem", "QA Lead": "u-lina", "DevOps Lead": "u-kareem", "Business Lead": "u-fatima" }),
-        github: { repo: "opex/cloudgate", prefix: "CG", autoExport: true },
+        vision: "Government entities buy approved cloud services in one place, with billing they can audit.",
+        roles: roles({ "Product Manager": "u-rana", "Product Owner": "u-fatima", "Tech Lead": "u-kareem", "QA Lead": "u-lina", "DevOps Lead": "u-ahmed" }),
+        github: gh("opex/cloudgate", "CG", true),
+        resources: [{ id: "rs4", kind: "Brief", label: "CloudGate overview", url: "https://docs.example.com/cloudgate" }],
         environments: [{ id: "e3", name: "Staging", url: "https://staging.cloudgate.example", status: "Healthy" }],
       },
       {
-        id: go, name: "GO Telecom Integration", letter: "G", tone: "orange", clientId: "c-go", leadId: "u-rana", status: "Active",
-        description: "Connects GO Telecom provisioning systems to the customer portal.",
-        roles: roles({ "Product Owner": "u-fatima", "Tech Lead": "u-kareem", "QA Lead": "u-lina" }),
-        github: { repo: "", prefix: "GO", autoExport: false },
-        environments: [],
+        id: go, name: "GO Telecom Integration", letter: "G", tone: "orange", clientId: "c-go", leadId: "u-rana", status: "Active", createdAt: "2026-02-14", startVersion: "1.0.0",
+        description: "Connects GO Telecom provisioning systems to the customer portal.", vision: "",
+        roles: roles({ "Product Manager": "u-rana", "Product Owner": "u-fatima", "Tech Lead": "u-kareem", "QA Lead": "u-lina" }),
+        github: gh("", "GO", false), resources: [], environments: [],
       },
       {
-        id: ts, name: "TASAMA Multi-Cloud", letter: "T", tone: "green", clientId: "c-tasama", leadId: "u-lina", status: "Active",
-        description: "One view of spend and usage across AWS, Azure and local providers.",
-        roles: roles({ "Product Owner": "u-lina", "Tech Lead": "u-kareem", "QA Lead": "u-rana" }),
-        github: { repo: "", prefix: "TS", autoExport: false },
-        environments: [],
+        id: ts, name: "TASAMA Multi-Cloud", letter: "T", tone: "green", clientId: "c-tasama", leadId: "u-lina", status: "Active", createdAt: "2026-04-01", startVersion: "1.0.0",
+        description: "One view of spend and usage across AWS, Azure and local providers.", vision: "",
+        roles: roles({ "Product Manager": "u-lina", "Product Owner": "u-lina", "Tech Lead": "u-kareem", "QA Lead": "u-rana", "DevOps Lead": "u-ahmed" }),
+        github: gh("", "TS", false), resources: [], environments: [],
       },
       {
-        id: mob, name: "PNU Mobile App", letter: "M", tone: "yellow", clientId: "c-yotta", leadId: "u-kareem", status: "Active",
-        description: "Student companion app.",
-        roles: roles({ "Tech Lead": "u-kareem" }),
-        github: { repo: "", prefix: "MOB", autoExport: false },
-        environments: [],
+        id: mob, name: "PNU Mobile App", letter: "M", tone: "yellow", clientId: "c-yotta", leadId: "u-kareem", status: "Active", createdAt: "2026-08-20", startVersion: "0.1.0",
+        description: "Student companion app.", vision: "",
+        roles: roles({ "Product Manager": "u-kareem", "Tech Lead": "u-kareem" }),
+        github: gh("", "MOB", false), resources: [], environments: [],
       },
       {
-        id: bt, name: "Beetline System", letter: "B", tone: "gray", clientId: "c-beetline", leadId: "u-lina", status: "On hold",
-        description: "Order and dispatch system.",
-        roles: roles({}),
-        github: { repo: "", prefix: "BT", autoExport: false },
-        environments: [],
+        id: bt, name: "Beetline System", letter: "B", tone: "gray", clientId: "c-beetline", leadId: "u-lina", status: "On hold", createdAt: "2026-07-01", startVersion: "1.0.0",
+        description: "Order and dispatch system.", vision: "",
+        roles: roles({}), github: gh("", "BT", false), resources: [], environments: [],
       },
     ],
     releases: [
-      { id: "r-pnu-090", projectId: pnu, version: "0.9.0", name: "Pilot", phase: "Released", targetDate: "2026-05-31", gate: null },
-      { id: "r-pnu-100", projectId: pnu, version: "1.0.0", name: "Core Platform", phase: "Development", targetDate: "2026-09-30", gate: { to: "Testing", requestedAt: "2026-09-17", requestedBy: "u-kareem" } },
-      { id: "r-pnu-110", projectId: pnu, version: "1.1.0", name: "Governance", phase: "Requirements", targetDate: "2027-03-31", gate: null },
-      { id: "r-cg-090", projectId: cg, version: "0.9.0", name: "Marketplace Beta", phase: "UAT", targetDate: "2026-10-31", gate: { to: "Pre-release", requestedAt: "2026-11-20", requestedBy: "u-lina" } },
-      { id: "r-cg-100", projectId: cg, version: "1.0.0", name: "Billing", phase: "Development", targetDate: "2026-11-30", gate: null },
-      { id: "r-go-100", projectId: go, version: "1.0.0", name: "Connector", phase: "Development", targetDate: "2026-06-30", gate: null },
-      { id: "r-ts-100", projectId: ts, version: "1.0.0", name: "Aggregation", phase: "Testing", targetDate: "2026-08-15", gate: null },
+      {
+        id: "r-pnu-090", projectId: pnu, version: "0.9.0", name: "Pilot", phase: "Post-Release", targetDate: "2026-05-31", milestoneId: "m1", gate: null, evidence: {},
+        signoffs: [
+          { id: "s1", from: "UAT", to: "Pre-Release", role: "Product Manager", userId: "u-rana", at: "2026-05-20T10:00:00Z", outcome: "Approved", note: "Client signed UAT on 19 May." },
+          { id: "s2", from: "Released", to: "Post-Release", role: "DevOps Lead", userId: "u-rana", at: "2026-05-31T16:00:00Z", outcome: "Approved", note: "" },
+        ],
+        notes: "Pilot for three faculties: usage dashboard, bilingual interface and university sign-on.",
+        scope: { frozenAt: "2026-04-10", by: "u-rana", itemIds: ["itm-4", "itm-5", "itm-6"] },
+        measurement: { metric: "Faculties onboarded", value: "3 of 3", source: "Usage dashboard", lesson: "Arabic-first onboarding halved support tickets." },
+      },
+      {
+        id: "r-pnu-100", projectId: pnu, version: "1.0.0", name: "Core Platform", phase: "In Progress", targetDate: "2026-09-30", milestoneId: "m2",
+        gate: { requestedAt: "2026-09-17", requestedBy: "u-kareem" }, evidence: {},
+        signoffs: [{ id: "s3", from: "Planning", to: "In Progress", role: "Product Owner", userId: "u-fatima", at: "2026-06-10T09:00:00Z", outcome: "Approved", note: "Scope agreed with NITC." }],
+        notes: "", scope: { frozenAt: "2026-08-20", by: "u-rana", itemIds: scope100 }, measurement: null,
+      },
+      { id: "r-pnu-110", projectId: pnu, version: "1.1.0", name: "Governance", phase: "Planning", targetDate: "2027-03-31", milestoneId: null, gate: null, evidence: {}, signoffs: [], notes: "", scope: null, measurement: null },
+      {
+        id: "r-cg-090", projectId: cg, version: "0.9.0", name: "Marketplace Beta", phase: "UAT", targetDate: "2026-12-20", milestoneId: "m4",
+        gate: { requestedAt: "2026-12-04", requestedBy: "u-lina" }, evidence: {},
+        signoffs: [{ id: "s4", from: "Testing", to: "UAT", role: "QA Lead", userId: "u-lina", at: "2026-11-28T12:00:00Z", outcome: "Approved", note: "SIT passed, 0 open defects." }],
+        notes: "", scope: { frozenAt: "2026-10-15", by: "u-fatima", itemIds: scopeCg }, measurement: null,
+      },
+      { id: "r-cg-100", projectId: cg, version: "1.0.0", name: "Billing", phase: "In Progress", targetDate: "2027-01-31", milestoneId: "m5", gate: null, evidence: {}, signoffs: [], notes: "", scope: null, measurement: null },
+      { id: "r-go-100", projectId: go, version: "1.0.0", name: "Connector", phase: "In Progress", targetDate: "2026-06-30", milestoneId: "m6", gate: null, evidence: {}, signoffs: [], notes: "", scope: null, measurement: null },
+      { id: "r-ts-100", projectId: ts, version: "1.0.0", name: "Aggregation", phase: "Testing", targetDate: "2026-08-15", milestoneId: "m7", gate: null, evidence: {}, signoffs: [], notes: "", scope: null, measurement: null },
     ],
     items,
-    kpis: [
-      { id: "k-selfservice", projectId: pnu, name: "Self-service adoption", unit: "%", current: 20, target: 80, direction: "higher" },
-      { id: "k-uptime", projectId: pnu, name: "Service uptime", unit: "%", current: 99.5, target: 99.9, direction: "higher" },
-      { id: "k-incident", projectId: pnu, name: "Incident response time", unit: "min", current: 45, target: 15, direction: "lower" },
-      { id: "k-cg-gmv", projectId: cg, name: "Marketplace vendors live", unit: "", current: 6, target: 20, direction: "higher" },
-    ],
     objectives: [
-      { id: "o1", projectId: pnu, title: "Faculties provision their own resources", kpiIds: ["k-selfservice"] },
-      { id: "o2", projectId: pnu, title: "Run a dependable service", kpiIds: ["k-uptime"] },
-      { id: "o3", projectId: pnu, title: "Resolve incidents fast", kpiIds: ["k-incident"] },
-      { id: "o4", projectId: pnu, title: "Pass the NCA ECC audit", kpiIds: [] },
-      { id: "o5", projectId: pnu, title: "Reach 10,000 active users", kpiIds: [] },
+      { id: "o1", projectId: pnu, title: "Faculties provision their own resources" },
+      { id: "o2", projectId: pnu, title: "Run a dependable service" },
+      { id: "o3", projectId: pnu, title: "Resolve incidents fast" },
+      { id: "o4", projectId: pnu, title: "Pass the NCA ECC audit" },
+      { id: "o5", projectId: pnu, title: "Reach 10,000 active users" },
+      { id: "o6", projectId: cg, title: "Onboard approved vendors" },
+    ],
+    kpis: [
+      { id: "k-selfservice", projectId: pnu, name: "Self-service adoption", unit: "%", current: 20, target: 80, direction: "higher", objectiveId: "o1" },
+      { id: "k-uptime", projectId: pnu, name: "Service uptime", unit: "%", current: 99.5, target: 99.9, direction: "higher", objectiveId: "o2" },
+      { id: "k-incident", projectId: pnu, name: "Incident response time", unit: "min", current: 45, target: 15, direction: "lower", objectiveId: "o3" },
+      { id: "k-cg-vendors", projectId: cg, name: "Vendors live", unit: "", current: 6, target: 20, direction: "higher", objectiveId: "o6" },
     ],
     milestones: [
-      { id: "m1", projectId: pnu, title: "Q1 2026 · Pilot live", date: "2026-03-31", done: true },
-      { id: "m2", projectId: pnu, title: "Q3 2026 · Core Platform", date: "2026-09-30", done: false },
-      { id: "m3", projectId: pnu, title: "Q4 2026 · Governance", date: "2026-12-31", done: false },
-      { id: "m4", projectId: cg, title: "Marketplace beta", date: "2026-10-31", done: false },
+      { id: "m1", projectId: pnu, title: "Pilot live", date: "2026-05-31", done: true },
+      { id: "m2", projectId: pnu, title: "Core Platform live", date: "2026-09-30", done: false },
+      { id: "m3", projectId: pnu, title: "NCA ECC audit", date: "2027-02-15", done: false },
+      { id: "m4", projectId: cg, title: "Marketplace beta", date: "2026-12-20", done: false },
       { id: "m5", projectId: cg, title: "Billing go-live", date: "2027-01-31", done: false },
       { id: "m6", projectId: go, title: "Connector live", date: "2026-06-30", done: false },
       { id: "m7", projectId: ts, title: "Aggregation GA", date: "2027-02-15", done: false },
     ],
+    personas: [
+      { id: "ps-1", projectId: pnu, name: "Faculty IT admin", role: "Runs IT for one faculty", goals: "Give researchers what they need fast; stay within budget.", pains: "Every request is a ticket to central IT that takes weeks." },
+      { id: "ps-2", projectId: pnu, name: "Researcher", role: "Principal investigator", goals: "Get GPUs for a study this week.", pains: "Doesn't know who to ask or what it costs." },
+      { id: "ps-3", projectId: cg, name: "Government buyer", role: "Procurement officer", goals: "Buy approved services with an audit trail.", pains: "Vendor quotes arrive in five formats." },
+    ],
+    stakeholders: [
+      { id: "sh1", projectId: pnu, name: "Aldaana Almuqrin", company: "NITC", role: "Client sponsor", raci: "Consulted", email: "a.almuqrin@nitc.example" },
+      { id: "sh2", projectId: pnu, name: "PNU Security Office", company: "PNU", role: "Security approver", raci: "Consulted", email: "security@pnu.example" },
+      { id: "sh3", projectId: cg, name: "Finance steering group", company: "NITC", role: "Budget owner", raci: "Informed", email: "finance@nitc.example" },
+    ],
+    decisions: [
+      { id: "d1", number: 1, projectId: pnu, title: "Use university single sign-on instead of local accounts", rationale: "Leavers must lose access the same day; local accounts can't guarantee it.", alternatives: ["Local accounts with MFA", "Azure AD B2C"], decidedBy: "u-rana", date: "2026-03-02", source: "Manual", supersedes: null, supersededBy: null, releaseId: "r-pnu-090" },
+      { id: "d2", number: 2, projectId: pnu, title: "Release v1.0.0 approved to leave Planning", rationale: "Scope agreed with NITC; every item has acceptance criteria.", alternatives: [], decidedBy: "u-fatima", date: "2026-06-10", source: "Gate", supersedes: null, supersededBy: null, releaseId: "r-pnu-100" },
+      { id: "d3", number: 3, projectId: pnu, title: "Defer quota management to v1.1.0", rationale: "Protect the September date.", alternatives: ["Ship a read-only quota view in 1.0.0"], decidedBy: "u-rana", date: "2026-08-18", source: "Manual", supersedes: null, supersededBy: "d4", releaseId: "r-pnu-100" },
+      { id: "d4", number: 4, projectId: pnu, title: "Bring quota management back into v1.0.0", rationale: "NITC made it a condition of UAT sign-off in the 1 September steering meeting.", alternatives: ["Hold the line and ship in 1.1.0", "Manual quota spreadsheet for 3 months"], decidedBy: "u-fatima", date: "2026-09-01", source: "Manual", supersedes: "d3", supersededBy: null, releaseId: "r-pnu-100" },
+      { id: "d5", number: 5, projectId: cg, title: "Launch with mada before card payments", rationale: "90% of government buyers pay with mada; card certification takes 8 more weeks.", alternatives: ["Wait for both", "Cards only"], decidedBy: "u-fatima", date: "2026-10-02", source: "Manual", supersedes: null, supersededBy: null, releaseId: "r-cg-100" },
+    ],
     tasks: [
-      { id: "t1", title: "Re-plan Immutable audit trail", projectId: pnu, assigneeId: "u-rana", status: "Pending", due: "2026-11-24" },
-      { id: "t2", title: "Chase GO API Connector dates", projectId: go, assigneeId: "u-rana", status: "Pending", due: "2026-11-30" },
-      { id: "t3", title: "Close Q3 Core Platform milestone", projectId: pnu, assigneeId: "u-rana", status: "Pending", due: "2026-12-01" },
-      { id: "t4", title: "Review v1.0.0 Testing gate", projectId: pnu, assigneeId: "u-rana", status: "In progress", due: "2026-12-02" },
-      { id: "t5", title: "Unblock Enable write actions", projectId: pnu, assigneeId: "u-rana", status: "Pending", due: "2026-12-03" },
-      { id: "t6", title: "Assign QA and DevOps Leads", projectId: pnu, assigneeId: "u-rana", status: "Pending", due: "2026-12-07" },
-      { id: "t7", title: "Send weekly update to NITC", projectId: pnu, assigneeId: "u-rana", status: "Pending", due: "2026-12-08" },
-      { id: "t8", title: "Prepare CloudGate UAT sign-off pack", projectId: cg, assigneeId: "u-fatima", status: "In progress", due: "2026-12-12" },
-      { id: "t9", title: "Load-test usage metering", projectId: cg, assigneeId: "u-kareem", status: "Pending", due: "2026-12-15" },
+      { id: "t1", title: "Re-plan Immutable audit trail", projectId: pnu, assigneeId: "u-rana", status: "Pending", priority: "High", due: "2026-11-24" },
+      { id: "t2", title: "Chase GO API Connector dates", projectId: go, assigneeId: "u-rana", status: "Pending", priority: "High", due: "2026-11-30" },
+      { id: "t3", title: "Close Core Platform milestone", projectId: pnu, assigneeId: "u-rana", status: "Pending", priority: "Medium", due: "2026-12-01" },
+      { id: "t4", title: "Review v1.0.0 Testing gate", projectId: pnu, assigneeId: "u-rana", status: "In progress", priority: "Critical", due: "2026-12-02" },
+      { id: "t5", title: "Get NITC security sign-off for write actions", projectId: pnu, assigneeId: "u-rana", status: "Pending", priority: "Critical", due: "2026-12-03" },
+      { id: "t6", title: "Assign QA and DevOps Leads on PNU Cloud", projectId: pnu, assigneeId: "u-rana", status: "Pending", priority: "High", due: "2026-12-07" },
+      { id: "t7", title: "Send weekly update to NITC", projectId: pnu, assigneeId: "u-rana", status: "Pending", priority: "Medium", due: "2026-12-14" },
+      { id: "t8", title: "Collect CloudGate UAT sign-off from NITC", projectId: cg, assigneeId: "u-fatima", status: "In progress", priority: "High", due: "2026-12-12" },
+      { id: "t9", title: "Load-test usage metering", projectId: cg, assigneeId: "u-kareem", status: "Pending", priority: "Medium", due: "2026-12-15" },
+      { id: "t10", title: "Regression pass on Safari", projectId: pnu, assigneeId: "u-lina", status: "In progress", priority: "High", due: "2026-12-10" },
     ],
     raid: [
-      { id: "rd1", projectId: cg, type: "Risk", title: "Payment provider certification may slip", severity: "High", status: "Open", ownerId: "u-fatima" },
-      { id: "rd2", projectId: go, type: "Dependency", title: "GO Telecom sandbox access", severity: "High", status: "Open", ownerId: "u-rana" },
+      { id: "rd1", projectId: pnu, type: "Risk", title: "NITC security hasn't approved the write-action permission model", severity: "High", probability: "Likely", status: "Open", ownerId: "u-rana", mitigation: "Security review booked; fallback is read-only launch." },
+      { id: "rd2", projectId: pnu, type: "Issue", title: "Production uptime below 99.5% this month", severity: "Medium", probability: "Possible", status: "Mitigating", ownerId: "u-kareem", mitigation: "Status page and paging in v1.0.0." },
+      { id: "rd3", projectId: pnu, type: "Assumption", title: "Faculties keep their current budget codes", severity: "Low", probability: "Unlikely", status: "Open", ownerId: "u-fatima", mitigation: "" },
+      { id: "rd4", projectId: cg, type: "Risk", title: "Card payment certification may slip", severity: "High", probability: "Possible", status: "Open", ownerId: "u-fatima", mitigation: "Launch on mada first (decision #5)." },
+      { id: "rd5", projectId: go, type: "Dependency", title: "GO Telecom sandbox access", severity: "Critical", probability: "Likely", status: "Open", ownerId: "u-rana", mitigation: "Escalated to GO account director." },
     ],
+    reports: [
+      {
+        id: "rep1", projectId: pnu, audience: "Client", title: "PNU Cloud — weekly update, 30 Nov 2026", status: "Sent", createdAt: "2026-11-30", sentAt: "2026-11-30", authorId: "u-rana",
+        body: "v1.0.0 Core Platform is 61 days past its 30 Sep target. 2 of 8 release items are ready for UAT. The main blocker is write actions, waiting on NITC security approval.\n\nAsk: a security review slot this week.",
+      },
+    ],
+    rules: [
+      { id: "ru1", trigger: "Approval waits more than 2 days", action: "Notify a role", target: "Gate owner", enabled: true },
+      { id: "ru2", trigger: "Item enters Blocked", action: "Flag in the daily briefing", target: "Project manager", enabled: false },
+      { id: "ru3", trigger: "Task goes overdue", action: "Notify a role", target: "Item owner", enabled: false },
+    ],
+    integrations: {
+      github: { connected: true, account: "opex" },
+      slack: { connected: false, channel: "" },
+      figma: { connected: false, team: "" },
+      ai: { connected: true, model: "Obelion AI", used: 1240, limit: 5000 },
+    },
     activity: [
-      { id: "a1", at: "2026-11-20T10:12:00Z", actorId: "u-lina", projectId: cg, text: "requested the Pre-release gate for CloudGate v0.9.0" },
-      { id: "a2", at: "2026-11-18T08:40:00Z", actorId: "u-rana", projectId: pnu, text: "marked “Enable write actions” as blocked" },
-      { id: "a3", at: "2026-09-17T13:05:00Z", actorId: "u-kareem", projectId: pnu, text: "requested the Testing gate for PNU Cloud v1.0.0" },
-      { id: "a4", at: "2026-09-13T09:30:00Z", actorId: "u-fatima", projectId: pnu, text: "approved the Development gate for PNU Cloud v1.0.0" },
+      { id: "a1", at: "2026-12-08T22:00:00Z", actorId: "u-ahmed", projectId: pnu, text: "synced 9 items with GitHub opex/pnu-cloud" },
+      { id: "a2", at: "2026-12-04T10:12:00Z", actorId: "u-lina", projectId: cg, text: "requested approval to leave UAT for CloudGate v0.9.0" },
+      { id: "a3", at: "2026-11-18T08:40:00Z", actorId: "u-rana", projectId: pnu, text: "marked “Enable write actions” as blocked" },
+      { id: "a4", at: "2026-09-17T13:05:00Z", actorId: "u-kareem", projectId: pnu, text: "requested approval to leave In Progress for PNU Cloud v1.0.0" },
+      { id: "a5", at: "2026-09-01T11:00:00Z", actorId: "u-fatima", projectId: pnu, text: "recorded decision #4, superseding #3" },
     ],
   };
 }

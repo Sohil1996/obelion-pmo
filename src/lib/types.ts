@@ -1,35 +1,40 @@
-/** One lifecycle for backlog items, releases and approval gates. */
-export const PHASES = [
-  "Requirements",
-  "Design",
-  "Development",
-  "Testing",
-  "UAT",
-  "Pre-release",
-  "Released",
-] as const;
-export type Phase = (typeof PHASES)[number];
+/* ─────────────────────────────────────────────────────────────
+   Obelion PMO data model.
+   Two linked lifecycles, as in the product:
+   - each backlog ITEM walks five phases, ending at Ready for UAT;
+   - each RELEASE walks the seven-phase V-cycle, gated by RACI roles.
+   ───────────────────────────────────────────────────────────── */
 
-export const GATE_ROLES = [
-  "Product Owner",
-  "Product Manager",
-  "Tech Lead",
-  "QA Lead",
-  "DevOps Lead",
-  "Business Lead",
-] as const;
-export type GateRole = (typeof GATE_ROLES)[number];
+export const ITEM_PHASES = ["Requirements", "Design", "Development", "Testing", "Ready for UAT"] as const;
+export type ItemPhase = (typeof ITEM_PHASES)[number];
 
-/** Who signs off before a release may ENTER a phase. */
-export const GATE_APPROVER: Record<Phase, GateRole | null> = {
-  Requirements: null,
-  Design: "Product Owner",
-  Development: "Product Manager",
-  Testing: "Tech Lead",
-  UAT: "QA Lead",
-  "Pre-release": "Business Lead",
+export const RELEASE_PHASES = ["Planning", "In Progress", "Testing", "UAT", "Pre-Release", "Released", "Post-Release"] as const;
+export type ReleasePhase = (typeof RELEASE_PHASES)[number];
+
+export const RACI_ROLES = ["Product Manager", "Product Owner", "Tech Lead", "QA Lead", "DevOps Lead"] as const;
+export type RaciRole = (typeof RACI_ROLES)[number];
+
+/** The gate-keeper who must approve before a release may LEAVE a phase. */
+export const GATE_KEEPER: Record<ReleasePhase, RaciRole | null> = {
+  Planning: "Product Owner",
+  "In Progress": "Tech Lead",
+  Testing: "QA Lead",
+  UAT: "Product Manager",
+  "Pre-Release": "DevOps Lead",
   Released: "DevOps Lead",
+  "Post-Release": null,
 };
+
+export const RACI_DUTY: Record<RaciRole, string> = {
+  "Product Manager": "Owns the plan and the work; approves leaving UAT",
+  "Product Owner": "Owns acceptance; approves leaving Planning",
+  "Tech Lead": "Owns the build; approves leaving In Progress",
+  "QA Lead": "Owns quality; approves leaving Testing",
+  "DevOps Lead": "Owns deployment; approves Pre-Release and Released",
+};
+
+export const ITEM_TYPES = ["Epic", "Feature", "Story", "Bug", "Chore"] as const;
+export type ItemType = (typeof ITEM_TYPES)[number];
 
 export type Tone = "gray" | "red" | "orange" | "yellow" | "green" | "blue" | "purple" | "pink";
 
@@ -44,12 +49,24 @@ export const TASK_STATUSES: TaskStatus[] = ["Pending", "In progress", "Done"];
 
 export type RaidType = "Risk" | "Assumption" | "Issue" | "Dependency";
 export const RAID_TYPES: RaidType[] = ["Risk", "Assumption", "Issue", "Dependency"];
+export const SEVERITIES = ["Low", "Medium", "High", "Critical"] as const;
+export const PROBABILITIES = ["Rare", "Unlikely", "Possible", "Likely", "Almost certain"] as const;
+export type Severity = (typeof SEVERITIES)[number];
+export type Probability = (typeof PROBABILITIES)[number];
+
+export type SystemRole = "Owner" | "Admin" | "Account manager" | "Project manager" | "Member";
+export const SYSTEM_ROLES: SystemRole[] = ["Owner", "Admin", "Account manager", "Project manager", "Member"];
 
 export interface User {
   id: string;
   name: string;
   email: string;
+  password: string; // demo only
   tone: Tone;
+  role: SystemRole;
+  title: string;
+  department: string;
+  active: boolean;
 }
 
 export interface Client {
@@ -58,6 +75,8 @@ export interface Client {
   contactName: string;
   contactEmail: string;
   industry: string;
+  accountManagerId: string | null;
+  portal: { enabled: boolean; issuedAt: string | null };
 }
 
 export interface Environment {
@@ -65,6 +84,24 @@ export interface Environment {
   name: string;
   url: string;
   status: "Healthy" | "Degraded" | "Down";
+}
+
+export interface Resource {
+  id: string;
+  kind: "Brief" | "Docs" | "Figma" | "Drive" | "Other";
+  label: string;
+  url: string;
+}
+
+export interface GithubConfig {
+  connected: boolean;
+  repo: string;
+  board: string;
+  prefix: string;
+  exportPhase: ItemPhase | null; // items reaching this phase become GitHub issues
+  labels: string;
+  includeAcceptance: boolean;
+  lastSync: string | null;
 }
 
 export interface Project {
@@ -76,15 +113,64 @@ export interface Project {
   leadId: string;
   status: "Active" | "On hold" | "Completed";
   description: string;
-  roles: Record<GateRole, string | null>;
-  github: { repo: string; prefix: string; autoExport: boolean };
+  vision: string;
+  startVersion: string;
+  roles: Record<RaciRole, string | null>;
+  github: GithubConfig;
+  resources: Resource[];
   environments: Environment[];
+  createdAt: string;
 }
 
-export interface Gate {
-  to: Phase;
-  requestedAt: string; // ISO date
-  requestedBy: string;
+export interface Comment {
+  id: string;
+  userId: string;
+  at: string;
+  text: string;
+}
+
+export interface BacklogItem {
+  id: string;
+  projectId: string;
+  code: string;
+  type: ItemType;
+  title: string;
+  description: string;
+  acceptance: string[];
+  phase: ItemPhase;
+  status: ItemStatus;
+  priority: Priority;
+  releaseId: string | null;
+  ownerId: string | null;
+  epicId: string | null;
+  personaId: string | null;
+  kpiId: string | null;
+  points: number | null;
+  tags: string[];
+  dependsOn: string[];
+  source: "Client request" | "Internal" | "Copilot";
+  blockedSince?: string;
+  github: { number: number; state: "open" | "closed" } | null;
+  comments: Comment[];
+  createdAt: string;
+}
+
+export interface Evidence {
+  url: string;
+  note: string;
+  by: string;
+  at: string;
+}
+
+export interface Signoff {
+  id: string;
+  from: ReleasePhase;
+  to: ReleasePhase;
+  role: RaciRole;
+  userId: string;
+  at: string;
+  outcome: "Approved" | "Sent back";
+  note: string;
 }
 
 export interface Release {
@@ -92,23 +178,15 @@ export interface Release {
   projectId: string;
   version: string;
   name: string;
-  phase: Phase;
-  targetDate: string; // YYYY-MM-DD
-  gate: Gate | null;
-}
-
-export interface BacklogItem {
-  id: string;
-  projectId: string;
-  code: string;
-  title: string;
-  phase: Phase;
-  status: ItemStatus;
-  priority: Priority;
-  releaseId: string | null;
-  ownerId: string | null;
-  kpiId: string | null;
-  blockedSince?: string;
+  phase: ReleasePhase;
+  targetDate: string;
+  milestoneId: string | null;
+  gate: { requestedAt: string; requestedBy: string } | null; // request to LEAVE the current phase
+  evidence: Record<string, Evidence>; // keyed by check id
+  signoffs: Signoff[];
+  notes: string;
+  scope: { frozenAt: string; by: string; itemIds: string[] } | null;
+  measurement: { metric: string; value: string; source: string; lesson: string } | null;
 }
 
 export interface Kpi {
@@ -119,13 +197,13 @@ export interface Kpi {
   current: number;
   target: number;
   direction: "higher" | "lower";
+  objectiveId: string | null;
 }
 
 export interface Objective {
   id: string;
   projectId: string;
   title: string;
-  kpiIds: string[];
 }
 
 export interface Milestone {
@@ -136,12 +214,47 @@ export interface Milestone {
   done: boolean;
 }
 
+export interface Persona {
+  id: string;
+  projectId: string;
+  name: string;
+  role: string;
+  goals: string;
+  pains: string;
+}
+
+export interface Stakeholder {
+  id: string;
+  projectId: string;
+  name: string;
+  company: string;
+  role: string;
+  raci: "Consulted" | "Informed";
+  email: string;
+}
+
+export interface Decision {
+  id: string;
+  number: number;
+  projectId: string | null;
+  title: string;
+  rationale: string;
+  alternatives: string[];
+  decidedBy: string;
+  date: string;
+  source: "Manual" | "Gate" | "AI";
+  supersedes: string | null;
+  supersededBy: string | null;
+  releaseId: string | null;
+}
+
 export interface Task {
   id: string;
   title: string;
   projectId: string | null;
   assigneeId: string;
   status: TaskStatus;
+  priority: Priority;
   due: string;
 }
 
@@ -150,14 +263,54 @@ export interface RaidEntry {
   projectId: string;
   type: RaidType;
   title: string;
-  severity: "Low" | "Medium" | "High";
-  status: "Open" | "Closed";
+  severity: Severity;
+  probability: Probability;
+  status: "Open" | "Mitigating" | "Closed";
   ownerId: string | null;
+  mitigation: string;
+}
+
+export interface Report {
+  id: string;
+  projectId: string;
+  audience: "Client" | "Leadership" | "Team";
+  title: string;
+  body: string;
+  status: "Draft" | "Sent";
+  createdAt: string;
+  sentAt: string | null;
+  authorId: string;
+}
+
+export const RULE_TRIGGERS = [
+  "Item enters Blocked",
+  "Item sent back a phase",
+  "Task goes overdue",
+  "Approval waits more than 2 days",
+  "KPI falls off target",
+  "Release advances a phase",
+] as const;
+export const RULE_ACTIONS = ["Notify a role", "Create a follow-up task", "Flag in the daily briefing"] as const;
+export const RULE_TARGETS = ["Gate owner", "Item owner", "Project manager", "Admin"] as const;
+
+export interface Rule {
+  id: string;
+  trigger: (typeof RULE_TRIGGERS)[number];
+  action: (typeof RULE_ACTIONS)[number];
+  target: (typeof RULE_TARGETS)[number];
+  enabled: boolean;
+}
+
+export interface Integrations {
+  github: { connected: boolean; account: string };
+  slack: { connected: boolean; channel: string };
+  figma: { connected: boolean; team: string };
+  ai: { connected: boolean; model: string; used: number; limit: number };
 }
 
 export interface Activity {
   id: string;
-  at: string; // ISO datetime
+  at: string;
   actorId: string;
   projectId: string | null;
   text: string;
@@ -165,6 +318,7 @@ export interface Activity {
 
 export interface AppState {
   version: number;
+  workspace: { name: string };
   currentUserId: string;
   users: User[];
   clients: Client[];
@@ -174,7 +328,14 @@ export interface AppState {
   kpis: Kpi[];
   objectives: Objective[];
   milestones: Milestone[];
+  personas: Persona[];
+  stakeholders: Stakeholder[];
+  decisions: Decision[];
   tasks: Task[];
   raid: RaidEntry[];
+  reports: Report[];
+  rules: Rule[];
+  integrations: Integrations;
   activity: Activity[];
+  readNotificationsAt: string | null;
 }

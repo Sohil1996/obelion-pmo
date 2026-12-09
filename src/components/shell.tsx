@@ -2,232 +2,507 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { CheckSquare, ChevronRight, Home, Menu, Moon, Palette, Search, Settings, Sun, Users, Waypoints, X } from "lucide-react";
-import { useStore } from "@/lib/store";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Bell,
+  Building2,
+  CheckSquare,
+  ChevronRight,
+  FileText,
+  FolderKanban,
+  Gavel,
+  Home,
+  LogOut,
+  Menu as MenuIcon,
+  Monitor,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  Search,
+  Settings,
+  Sparkles,
+  SquareKanban,
+  Sun,
+  UserRound,
+  UsersRound,
+  Waypoints,
+  X,
+} from "lucide-react";
+import { useMe, useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
-import { isTaskOverdue, needsYou } from "@/lib/selectors";
-import { Avatar, Logo, ProjectIcon, cx } from "./ui";
+import { formatDateTime } from "@/lib/dates";
+import { byId, isTaskOverdue, needsYou } from "@/lib/selectors";
+import { Avatar, IconButton, Kbd, Logo, Menu, MenuItem, PageSkeleton, ProjectIcon, Tag, cx } from "./ui";
+import { CopilotPanel } from "./copilot-panel";
+import { ProjectWizard } from "./project-wizard";
 
-const ShellCtx = createContext<{ openNav: () => void; openSearch: () => void }>({ openNav: () => {}, openSearch: () => {} });
+interface ShellApi {
+  openNav: () => void;
+  openSearch: () => void;
+  openCopilot: (projectId?: string | null) => void;
+  newProject: () => void;
+}
+const ShellCtx = createContext<ShellApi>({ openNav: () => {}, openSearch: () => {}, openCopilot: () => {}, newProject: () => {} });
+export const useShell = () => useContext(ShellCtx);
+
+const COLLAPSE_KEY = "obelion-pmo:sidebar";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [navOpen, setNavOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [copilot, setCopilot] = useState<{ open: boolean; projectId: string | null }>({ open: false, projectId: null });
+  const [wizard, setWizard] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const pathname = usePathname();
 
-  useEffect(() => setNavOpen(false), [pathname]);
+  useEffect(() => {
+    try {
+      setCollapsed(localStorage.getItem(COLLAPSE_KEY) === "1");
+    } catch {
+      /* ignore */
+    }
+  }, []);
+  const toggleCollapsed = useCallback(() => {
+    setCollapsed((c) => {
+      try {
+        localStorage.setItem(COLLAPSE_KEY, c ? "0" : "1");
+      } catch {
+        /* ignore */
+      }
+      return !c;
+    });
+  }, []);
+
+  useEffect(() => {
+    setNavOpen(false);
+  }, [pathname]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setSearchOpen((o) => !o);
+      }
+      if (mod && e.key === "\\") {
+        e.preventDefault();
+        toggleCollapsed();
+      }
+      if (mod && e.key.toLowerCase() === "j") {
+        e.preventDefault();
+        setCopilot((c) => ({ ...c, open: !c.open }));
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [toggleCollapsed]);
+
+  const api = useMemo<ShellApi>(
+    () => ({
+      openNav: () => setNavOpen(true),
+      openSearch: () => setSearchOpen(true),
+      openCopilot: (projectId = null) => setCopilot({ open: true, projectId }),
+      newProject: () => setWizard(true),
+    }),
+    [],
+  );
 
   return (
-    <ShellCtx.Provider value={{ openNav: () => setNavOpen(true), openSearch: () => setSearchOpen(true) }}>
+    <ShellCtx.Provider value={api}>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded focus:bg-bg focus:px-3 focus:py-2">
         Skip to content
       </a>
       <div className="flex min-h-dvh">
-        {/* Desktop sidebar */}
-        <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 border-r border-line bg-side lg:block">
-          <Sidebar onSearch={() => setSearchOpen(true)} />
+        <aside
+          className={cx("sticky top-0 hidden h-dvh shrink-0 border-r border-line bg-side transition-[width] duration-200 ease-out lg:block", collapsed ? "w-[60px]" : "w-60")}
+          aria-label="Sidebar"
+        >
+          <Sidebar collapsed={collapsed} onToggle={toggleCollapsed} />
         </aside>
-        {/* Mobile drawer */}
         {navOpen && (
           <div className="fixed inset-0 z-40 lg:hidden">
-            <button aria-label="Close menu" className="absolute inset-0 bg-overlay" onClick={() => setNavOpen(false)} />
-            <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] border-r border-line bg-side shadow-pop">
-              <Sidebar onSearch={() => setSearchOpen(true)} onClose={() => setNavOpen(false)} />
+            <button aria-label="Close menu" className="anim-fade absolute inset-0 bg-overlay" onClick={() => setNavOpen(false)} />
+            <aside className="anim-fade absolute inset-y-0 left-0 w-72 max-w-[85vw] border-r border-line bg-side shadow-pop">
+              <Sidebar collapsed={false} onToggle={() => setNavOpen(false)} mobile />
             </aside>
           </div>
         )}
         <div className="flex min-w-0 flex-1 flex-col">{children}</div>
       </div>
-      {searchOpen && <CommandPalette onClose={() => setSearchOpen(false)} />}
+      {searchOpen && <CommandPalette onClose={() => setSearchOpen(false)} onNewProject={() => setWizard(true)} onCopilot={() => setCopilot({ open: true, projectId: null })} />}
+      <CopilotPanel open={copilot.open} projectId={copilot.projectId} onClose={() => setCopilot((c) => ({ ...c, open: false }))} onScope={(pid) => setCopilot({ open: true, projectId: pid })} />
+      <ProjectWizard open={wizard} onClose={() => setWizard(false)} />
       <Toasts />
     </ShellCtx.Provider>
   );
 }
 
-function NavLink({ href, icon, children, badge, exact }: { href: string; icon: ReactNode; children: ReactNode; badge?: ReactNode; exact?: boolean }) {
+/* ── Sidebar ─────────────────────────────────── */
+
+function NavLink({ href, icon, children, badge, exact, collapsed, tone }: { href: string; icon: ReactNode; children: ReactNode; badge?: ReactNode; exact?: boolean; collapsed: boolean; tone?: "alert" }) {
   const pathname = usePathname();
   const active = exact ? pathname === href : pathname === href || pathname.startsWith(href + "/");
   return (
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
+      title={collapsed ? (typeof children === "string" ? children : undefined) : undefined}
       className={cx(
-        "flex min-h-[30px] items-center gap-2.5 rounded-md px-2.5 text-sm",
+        "press group relative flex min-h-[30px] items-center gap-2.5 rounded-md text-sm",
+        collapsed ? "justify-center px-0" : "px-2.5",
         active ? "bg-active font-medium text-text" : "text-muted hover:bg-hover hover:text-text",
       )}
     >
       <span className="flex w-4 shrink-0 justify-center">{icon}</span>
-      <span className="min-w-0 flex-1 truncate">{children}</span>
-      {badge}
+      {!collapsed && <span className="min-w-0 flex-1 truncate">{children}</span>}
+      {!collapsed && badge}
+      {collapsed && badge && tone === "alert" && <span className="absolute right-2 top-1.5 size-1.5 rounded-full bg-fill-red" aria-hidden="true" />}
     </Link>
   );
 }
 
-function Sidebar({ onSearch, onClose }: { onSearch: () => void; onClose?: () => void }) {
-  const { state } = useStore();
-  const { resolved, setPref } = useTheme();
-  const me = state.users.find((u) => u.id === state.currentUserId)!;
+function Sidebar({ collapsed, onToggle, mobile }: { collapsed: boolean; onToggle: () => void; mobile?: boolean }) {
+  const { state, actions } = useStore();
+  const me = useMe();
+  const router = useRouter();
+  const { resolved, pref, setPref } = useTheme();
+  const { newProject } = useShell();
+  const [projectsOpen, setProjectsOpen] = useState(true);
   const needs = useMemo(() => needsYou(state, me.id).length, [state, me.id]);
   const overdueTasks = state.tasks.filter((t) => t.assigneeId === me.id && isTaskOverdue(t)).length;
+  const activeProjects = state.projects.filter((p) => p.status !== "Completed");
+
+  const section = (label: string) =>
+    collapsed ? <div className="mx-auto my-2 h-px w-6 bg-line" aria-hidden="true" /> : <div className="px-2.5 pb-1 pt-4 text-[11px] font-medium uppercase tracking-wide text-faint">{label}</div>;
 
   return (
-    <nav aria-label="Main" className="flex h-full flex-col gap-0.5 overflow-y-auto px-2 pb-3 pt-2.5">
-      <div className="flex items-center gap-2.5 pb-3 pl-1.5 pr-1 pt-1">
-        <Link href="/" aria-label="Obelion PMO home" className="flex-1 rounded-md">
-          <Logo height={32} />
-        </Link>
-        {onClose && (
-          <button aria-label="Close menu" onClick={onClose} className="rounded p-1 text-muted hover:bg-hover">
-            <X size={16} />
-          </button>
+    <nav aria-label="Main" className="flex h-full flex-col">
+      <div className={cx("flex h-12 shrink-0 items-center gap-1", collapsed ? "justify-center px-1" : "pl-3 pr-1.5")}>
+        {!collapsed && (
+          <Link href="/" aria-label="Obelion PMO home" className="flex-1 rounded-md">
+            <Logo height={28} />
+          </Link>
+        )}
+        <IconButton label={mobile ? "Close menu" : collapsed ? "Expand sidebar (⌘\\)" : "Collapse sidebar (⌘\\)"} onClick={onToggle} className="size-7">
+          {mobile ? <X size={16} /> : collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+        </IconButton>
+      </div>
+
+      <div className={cx("flex flex-1 flex-col gap-0.5 overflow-y-auto pb-2", collapsed ? "px-2" : "px-2")}>
+        <NavLink href="/" exact collapsed={collapsed} icon={<Home size={16} />} tone="alert" badge={needs > 0 && <span className="rounded-full bg-tone-red-bg px-1.5 text-[11px] font-semibold tabular-nums text-tone-red">{needs}</span>}>
+          Home
+        </NavLink>
+        <NavLink href="/tasks" collapsed={collapsed} icon={<CheckSquare size={16} />} badge={overdueTasks > 0 && <span className="text-[11px] tabular-nums text-faint">{overdueTasks}</span>}>
+          Tasks
+        </NavLink>
+        <NavLink href="/work" collapsed={collapsed} icon={<SquareKanban size={16} />}>
+          Work board
+        </NavLink>
+        <NavLink href="/roadmap" collapsed={collapsed} icon={<Waypoints size={16} />}>
+          Roadmap
+        </NavLink>
+
+        {section("Govern")}
+        <NavLink href="/decisions" collapsed={collapsed} icon={<Gavel size={16} />}>
+          Decisions
+        </NavLink>
+        <NavLink href="/reports" collapsed={collapsed} icon={<FileText size={16} />}>
+          Reports
+        </NavLink>
+
+        {section("Organisation")}
+        <NavLink href="/projects" exact collapsed={collapsed} icon={<FolderKanban size={16} />}>
+          All projects
+        </NavLink>
+        <NavLink href="/clients" collapsed={collapsed} icon={<Building2 size={16} />}>
+          Clients
+        </NavLink>
+        <NavLink href="/team" collapsed={collapsed} icon={<UsersRound size={16} />}>
+          Team
+        </NavLink>
+
+        {collapsed ? (
+          <>
+            <div className="mx-auto my-2 h-px w-6 bg-line" aria-hidden="true" />
+            {activeProjects.map((p) => (
+              <NavLink key={p.id} href={`/projects/${p.id}`} collapsed icon={<ProjectIcon letter={p.letter} tone={p.tone} />}>
+                {p.name}
+              </NavLink>
+            ))}
+            <button type="button" title="New project" aria-label="New project" onClick={newProject} className="press mx-auto mt-1 flex size-[30px] items-center justify-center rounded-md text-muted hover:bg-hover hover:text-text">
+              <Plus size={15} />
+            </button>
+          </>
+        ) : (
+          <>
+            <div className="group flex items-center pb-1 pl-2.5 pr-1 pt-4">
+              <button type="button" onClick={() => setProjectsOpen((o) => !o)} aria-expanded={projectsOpen} className="flex flex-1 items-center gap-1 text-left text-[11px] font-medium uppercase tracking-wide text-faint hover:text-muted">
+                Projects
+                <ChevronRight size={12} className={cx("transition-transform duration-200", projectsOpen && "rotate-90")} />
+              </button>
+              <IconButton label="New project" onClick={newProject} className="size-6 opacity-70 group-hover:opacity-100">
+                <Plus size={14} />
+              </IconButton>
+            </div>
+            <div className={cx("grid transition-[grid-template-rows] duration-200 ease-out", projectsOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
+              <div className="flex flex-col gap-0.5 overflow-hidden">
+                {activeProjects.map((p) => (
+                  <NavLink key={p.id} href={`/projects/${p.id}`} collapsed={false} icon={<ProjectIcon letter={p.letter} tone={p.tone} />}>
+                    {p.name}
+                  </NavLink>
+                ))}
+              </div>
+            </div>
+          </>
         )}
       </div>
-      <button type="button" onClick={onSearch} className="flex min-h-[30px] items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-muted hover:bg-hover hover:text-text">
-        <Search size={16} aria-hidden="true" />
-        <span className="flex-1">Search</span>
-        <kbd className="font-sans text-[11px] text-faint">⌘K</kbd>
-      </button>
-      <NavLink href="/" exact icon={<Home size={16} />} badge={needs > 0 && <span className="rounded-full bg-tone-red-bg px-1.5 text-[11px] font-semibold text-tone-red">{needs}</span>}>
-        Home
-      </NavLink>
-      <NavLink href="/tasks" icon={<CheckSquare size={16} />} badge={overdueTasks > 0 && <span className="text-[11px] text-faint">{overdueTasks}</span>}>
-        My tasks
-      </NavLink>
-      <NavLink href="/roadmap" icon={<Waypoints size={16} />}>
-        Roadmap
-      </NavLink>
-      <NavLink href="/clients" icon={<Users size={16} />}>
-        Clients
-      </NavLink>
 
-      <div className="px-2.5 pb-1.5 pt-5 text-xs font-medium text-muted">Projects</div>
-      {state.projects.map((p) => (
-        <NavLink key={p.id} href={`/projects/${p.id}`} icon={<ProjectIcon letter={p.letter} tone={p.tone} />}>
-          {p.name}
+      <div className={cx("shrink-0 border-t border-line p-2")}>
+        <NavLink href="/settings" collapsed={collapsed} icon={<Settings size={16} />}>
+          Settings
         </NavLink>
-      ))}
-
-      <div className="min-h-6 flex-1" />
-      <NavLink href="/design-system" icon={<Palette size={16} />}>
-        Design system
-      </NavLink>
-      <NavLink href="/settings" icon={<Settings size={16} />}>
-        Settings
-      </NavLink>
-      <button
-        type="button"
-        onClick={() => setPref(resolved === "dark" ? "light" : "dark")}
-        className="flex min-h-[30px] items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-muted hover:bg-hover hover:text-text"
-      >
-        {resolved === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
-        {resolved === "dark" ? "Light mode" : "Dark mode"}
-      </button>
-      <div className="mt-1.5 flex items-center gap-2.5 border-t border-line px-2.5 pt-2.5">
-        <Avatar name={me.name} tone={me.tone} size={28} />
-        <div className="min-w-0">
-          <div className="truncate text-[13px] font-medium">{me.name}</div>
-          <div className="truncate text-xs text-muted">{me.email}</div>
-        </div>
+        <Menu
+          up
+          trigger={({ toggle, open }) => (
+            <button
+              type="button"
+              onClick={toggle}
+              aria-expanded={open}
+              aria-haspopup="menu"
+              title={collapsed ? me.name : undefined}
+              className={cx("press mt-1 flex w-full items-center gap-2.5 rounded-md py-1.5 text-left hover:bg-hover", collapsed ? "justify-center px-0" : "px-2")}
+            >
+              <Avatar name={me.name} tone={me.tone} size={26} />
+              {!collapsed && (
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-medium">{me.name}</span>
+                  <span className="block truncate text-xs text-muted">{me.title}</span>
+                </span>
+              )}
+            </button>
+          )}
+        >
+          {(close) => (
+            <>
+              <div className="px-2.5 pb-2 pt-1.5">
+                <div className="text-sm font-medium">{me.name}</div>
+                <div className="text-xs text-muted">{me.email}</div>
+                <div className="mt-1.5">
+                  <Tag tone="purple">{me.role}</Tag>
+                </div>
+              </div>
+              <div className="my-1 h-px bg-line" />
+              <MenuItem icon={<UserRound size={15} />} onClick={() => { close(); router.push("/profile"); }}>Profile</MenuItem>
+              <MenuItem icon={<Settings size={15} />} onClick={() => { close(); router.push("/settings"); }}>Settings</MenuItem>
+              <div className="my-1 h-px bg-line" />
+              <div className="px-2.5 py-1 text-xs text-muted">Theme</div>
+              <div className="grid grid-cols-3 gap-1 px-1.5 pb-1.5">
+                {([["light", <Sun key="s" size={14} />, "Light"], ["dark", <Moon key="m" size={14} />, "Dark"], ["system", <Monitor key="y" size={14} />, "Auto"]] as const).map(([id, icon, label]) => (
+                  <button key={id} type="button" onClick={() => setPref(id)} aria-pressed={pref === id} className={cx("press flex flex-col items-center gap-1 rounded-md py-1.5 text-xs", pref === id ? "bg-active font-medium text-text" : "text-muted hover:bg-hover")}>
+                    {icon}
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="my-1 h-px bg-line" />
+              <MenuItem icon={<LogOut size={15} />} onClick={() => { close(); actions.signOut(); router.replace("/login"); }}>Sign out</MenuItem>
+            </>
+          )}
+        </Menu>
+        <span className="sr-only">Current theme: {resolved}</span>
       </div>
     </nav>
   );
 }
 
-/** Top bar + centred content column. Every page renders inside one. */
+/* ── Page frame: header + slow skeleton + content ── */
+
 export function Page({
   crumbs,
   actions,
   children,
   width = "default",
+  skeleton = "default",
+  projectId = null,
 }: {
   crumbs: { label: string; href?: string }[];
   actions?: ReactNode;
   children: ReactNode;
-  width?: "default" | "wide";
+  width?: "default" | "wide" | "full";
+  skeleton?: "default" | "table" | "board" | "project";
+  projectId?: string | null;
 }) {
-  const { openNav } = useContext(ShellCtx);
+  const { openNav, openSearch, openCopilot } = useShell();
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    const t = window.setTimeout(() => setLoading(false), 650);
+    return () => window.clearTimeout(t);
+  }, []);
+  const max = width === "wide" ? "max-w-[1200px]" : width === "full" ? "max-w-none" : "max-w-[1040px]";
+
   return (
     <>
-      <header className="sticky top-0 z-20 flex min-h-12 items-center gap-2 bg-bg/90 px-3 py-2 backdrop-blur sm:px-5">
-        <button type="button" aria-label="Open menu" onClick={openNav} className="rounded p-1.5 text-muted hover:bg-hover lg:hidden">
-          <Menu size={18} />
-        </button>
-        <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1 text-sm text-muted">
+      <header className="sticky top-0 z-20 flex h-12 items-center gap-2 border-b border-transparent bg-bg/85 px-3 backdrop-blur-md sm:px-4">
+        <IconButton label="Open menu" onClick={openNav} className="lg:hidden">
+          <MenuIcon size={18} />
+        </IconButton>
+        <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-0.5 text-sm text-muted">
           {crumbs.map((c, i) => (
-            <span key={i} className="flex min-w-0 items-center gap-1">
+            <span key={i} className="flex min-w-0 items-center gap-0.5">
               {i > 0 && <ChevronRight size={14} className="shrink-0 text-faint" aria-hidden="true" />}
               {c.href ? (
-                <Link href={c.href} className="truncate rounded px-1 hover:bg-hover hover:text-text">
+                <Link href={c.href} className="truncate rounded px-1.5 py-0.5 transition-colors hover:bg-hover hover:text-text">
                   {c.label}
                 </Link>
               ) : (
-                <span className="truncate px-1 text-text">{c.label}</span>
+                <span className="truncate px-1.5 text-text">{c.label}</span>
               )}
             </span>
           ))}
         </nav>
-        {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+        <button
+          type="button"
+          onClick={openSearch}
+          className="press hidden h-8 w-56 items-center gap-2 rounded-md border border-line bg-side px-2.5 text-[13px] text-faint hover:border-faint hover:text-muted md:flex"
+        >
+          <Search size={14} />
+          <span className="flex-1 text-left">Search or jump to…</span>
+          <Kbd>⌘K</Kbd>
+        </button>
+        <IconButton label="Search" onClick={openSearch} className="md:hidden">
+          <Search size={17} />
+        </IconButton>
+        <button type="button" onClick={() => openCopilot(projectId)} title="Ask Copilot (⌘J)" className="press flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] text-muted hover:bg-hover hover:text-text">
+          <Sparkles size={15} className="text-tone-purple" />
+          <span className="hidden sm:inline">Copilot</span>
+        </button>
+        <Notifications />
+        {actions && <div className="ml-1 hidden shrink-0 items-center gap-2 sm:flex">{actions}</div>}
       </header>
-      <main id="main" className={cx("mx-auto flex w-full flex-col gap-8 px-5 pb-20 pt-6 sm:px-12 sm:pt-8", width === "wide" ? "max-w-[1200px]" : "max-w-[1040px]")}>
-        {children}
+      <main id="main" className={cx("mx-auto flex w-full flex-col gap-8 px-5 pb-24 pt-6 sm:px-10 sm:pt-8", max)}>
+        {actions && <div className="-mb-4 flex flex-wrap gap-2 sm:hidden">{actions}</div>}
+        {loading ? <PageSkeleton variant={skeleton} /> : <div className="anim-enter flex flex-col gap-8">{children}</div>}
       </main>
     </>
   );
 }
 
-/* ── ⌘K search ─────────────────────────────────── */
+/* ── Notifications ───────────────────────────── */
 
-function CommandPalette({ onClose }: { onClose: () => void }) {
+function Notifications() {
+  const { state, actions } = useStore();
+  const me = useMe();
+  const router = useRouter();
+  const needs = needsYou(state, me.id);
+  const others = state.activity.filter((a) => a.actorId !== me.id).slice(0, 8);
+  const unread = others.filter((a) => !state.readNotificationsAt || a.at > state.readNotificationsAt).length + needs.filter((n) => n.kind === "Approval").length;
+
+  return (
+    <Menu
+      align="right"
+      trigger={({ toggle, open }) => (
+        <button type="button" onClick={toggle} aria-expanded={open} aria-label={`Notifications${unread ? `, ${unread} new` : ""}`} className="press relative flex size-8 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-text">
+          <Bell size={16} />
+          {unread > 0 && <span className="anim-pop absolute right-1 top-1 flex min-w-4 items-center justify-center rounded-full bg-fill-red px-1 text-[10px] font-semibold leading-4 text-white">{unread}</span>}
+        </button>
+      )}
+    >
+      {(close) => (
+        <div className="w-[min(360px,calc(100vw-24px))]">
+          <div className="flex items-center justify-between px-2.5 py-1.5">
+            <span className="text-sm font-semibold">Notifications</span>
+            <button type="button" className="text-xs text-link hover:underline" onClick={() => actions.markNotificationsRead()}>
+              Mark all read
+            </button>
+          </div>
+          <div className="max-h-[60vh] overflow-y-auto">
+            {needs
+              .filter((n) => n.kind === "Approval")
+              .map((n) => (
+                <button key={n.key} type="button" onClick={() => { close(); router.push(n.href); }} className="flex w-full gap-2.5 rounded-md px-2.5 py-2 text-left hover:bg-hover">
+                  <Tag tone="purple" className="mt-0.5">Gate</Tag>
+                  <span className="min-w-0 flex-1 text-[13px]">
+                    <span className="block font-medium">{n.title}</span>
+                    <span className="block text-muted">{n.subtitle}</span>
+                  </span>
+                </button>
+              ))}
+            {others.map((a) => {
+              const u = byId(state.users, a.actorId);
+              const p = byId(state.projects, a.projectId);
+              const isNew = !state.readNotificationsAt || a.at > state.readNotificationsAt;
+              return (
+                <button key={a.id} type="button" onClick={() => { close(); if (p) router.push(`/projects/${p.id}`); }} className="flex w-full gap-2.5 rounded-md px-2.5 py-2 text-left hover:bg-hover">
+                  <Avatar name={u?.name ?? "?"} tone={u?.tone} size={22} />
+                  <span className="min-w-0 flex-1 text-[13px]">
+                    <span className="font-medium">{u?.name}</span> {a.text}
+                    <span className="block text-xs text-muted">
+                      {p?.name}
+                      {p && " · "}
+                      {formatDateTime(a.at)}
+                    </span>
+                  </span>
+                  {isNew && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-accent" aria-label="New" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </Menu>
+  );
+}
+
+/* ── ⌘K: search and commands ─────────────────── */
+
+function CommandPalette({ onClose, onNewProject, onCopilot }: { onClose: () => void; onNewProject: () => void; onCopilot: () => void }) {
   const { state } = useStore();
   const router = useRouter();
+  const { setPref, resolved } = useTheme();
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => inputRef.current?.focus(), []);
+  const listRef = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
 
-  const results = useMemo(() => {
-    const all = [
-      { group: "Pages", label: "Home", href: "/" },
-      { group: "Pages", label: "My tasks", href: "/tasks" },
-      { group: "Pages", label: "Roadmap", href: "/roadmap" },
-      { group: "Pages", label: "Clients", href: "/clients" },
-      { group: "Pages", label: "Settings", href: "/settings" },
-      { group: "Pages", label: "Design system", href: "/design-system" },
-      ...state.projects.map((p) => ({ group: "Projects", label: p.name, href: `/projects/${p.id}` })),
-      ...state.items.map((i) => ({
-        group: "Backlog items",
-        label: `${i.code} ${i.title}`,
-        href: `/projects/${i.projectId}?tab=backlog&item=${i.id}`,
-      })),
-      ...state.tasks.map((t) => ({ group: "Tasks", label: t.title, href: "/tasks" })),
-      ...state.clients.map((c) => ({ group: "Clients", label: c.name, href: `/clients/${c.id}` })),
+  type Row = { group: string; label: string; run: () => void; hint?: string };
+  const results = useMemo<Row[]>(() => {
+    const go = (href: string) => () => router.push(href);
+    const all: Row[] = [
+      { group: "Actions", label: "New project", run: onNewProject },
+      { group: "Actions", label: "Ask Copilot", run: onCopilot, hint: "⌘J" },
+      { group: "Actions", label: resolved === "dark" ? "Switch to light mode" : "Switch to dark mode", run: () => setPref(resolved === "dark" ? "light" : "dark") },
+      ...[["Home", "/"], ["Tasks", "/tasks"], ["Work board", "/work"], ["Roadmap", "/roadmap"], ["Decisions", "/decisions"], ["Reports", "/reports"], ["All projects", "/projects"], ["Clients", "/clients"], ["Team", "/team"], ["Settings", "/settings"], ["Profile", "/profile"]].map(([l, h]) => ({ group: "Pages", label: l!, run: go(h!) })),
+      ...state.projects.map((p) => ({ group: "Projects", label: p.name, run: go(`/projects/${p.id}`) })),
+      ...state.items.map((i) => ({ group: "Backlog", label: `${i.code} ${i.title}`, run: go(`/projects/${i.projectId}?tab=backlog&item=${i.id}`) })),
+      ...state.releases.map((r) => ({ group: "Releases", label: `${byId(state.projects, r.projectId)?.name} v${r.version} ${r.name}`, run: go(`/projects/${r.projectId}?tab=releases&release=${r.id}`) })),
+      ...state.decisions.map((d) => ({ group: "Decisions", label: `#${d.number} ${d.title}`, run: go(`/decisions?d=${d.id}`) })),
+      ...state.tasks.map((t) => ({ group: "Tasks", label: t.title, run: go("/tasks") })),
+      ...state.clients.map((c) => ({ group: "Clients", label: c.name, run: go(`/clients/${c.id}`) })),
+      ...state.users.map((u) => ({ group: "People", label: u.name, run: go("/team") })),
     ];
     const needle = q.trim().toLowerCase();
-    return (needle ? all.filter((r) => r.label.toLowerCase().includes(needle)) : all.slice(0, 12)).slice(0, 30);
-  }, [q, state]);
+    return (needle ? all.filter((r) => r.label.toLowerCase().includes(needle)) : all.slice(0, 14)).slice(0, 40);
+  }, [q, state, router, onNewProject, onCopilot, setPref, resolved]);
 
-  const go = (href: string) => {
-    router.push(href);
+  useEffect(() => {
+    listRef.current?.querySelector(`[data-i="${sel}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [sel]);
+
+  const run = (r: Row) => {
+    r.run();
     onClose();
   };
+  let lastGroup = "";
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[12vh]" role="dialog" aria-modal="true" aria-label="Search">
-      <button aria-label="Close search" className="absolute inset-0 bg-overlay" onClick={onClose} />
-      <div className="relative w-full max-w-[600px] overflow-hidden rounded-xl border border-line bg-bg shadow-pop">
+      <button aria-label="Close search" className="anim-fade absolute inset-0 bg-overlay" onClick={onClose} />
+      <div className="anim-scale relative w-full max-w-[620px] overflow-hidden rounded-lg border border-line bg-bg shadow-pop">
         <div className="flex items-center gap-2.5 border-b border-line px-4">
-          <Search size={16} className="text-muted" aria-hidden="true" />
+          <Search size={16} className="shrink-0 text-muted" aria-hidden="true" />
           <input
             ref={inputRef}
             value={q}
@@ -245,42 +520,64 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
                 e.preventDefault();
                 setSel((s) => Math.max(0, s - 1));
               }
-              if (e.key === "Enter" && results[sel]) go(results[sel].href);
+              if (e.key === "Enter" && results[sel]) run(results[sel]);
             }}
-            placeholder="Search projects, items, tasks, clients…"
+            placeholder="Search projects, items, releases, decisions, people…"
             aria-label="Search"
             className="h-12 flex-1 bg-transparent text-[15px] outline-none placeholder:text-faint"
           />
-          <kbd className="text-[11px] text-faint">Esc</kbd>
+          <Kbd>Esc</Kbd>
         </div>
-        <ul className="max-h-[50vh] overflow-y-auto p-1.5" role="listbox" aria-label="Results">
-          {results.length === 0 && <li className="px-3 py-6 text-center text-sm text-muted">No matches for “{q}”</li>}
-          {results.map((r, i) => (
-            <li key={r.group + r.label + i} role="option" aria-selected={i === sel}>
-              <button
-                type="button"
-                onMouseEnter={() => setSel(i)}
-                onClick={() => go(r.href)}
-                className={cx("flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm", i === sel && "bg-hover")}
-              >
-                <span className="min-w-0 flex-1 truncate">{r.label}</span>
-                <span className="text-xs text-faint">{r.group}</span>
-              </button>
-            </li>
-          ))}
+        <ul ref={listRef} className="max-h-[52vh] overflow-y-auto p-1.5" role="listbox" aria-label="Results">
+          {results.length === 0 && <li className="px-3 py-8 text-center text-sm text-muted">No matches for “{q}”</li>}
+          {results.map((r, i) => {
+            const header = r.group !== lastGroup;
+            lastGroup = r.group;
+            return (
+              <li key={r.group + r.label + i} role="option" aria-selected={i === sel}>
+                {header && <div className="px-3 pb-1 pt-2.5 text-[11px] font-medium uppercase tracking-wide text-faint">{r.group}</div>}
+                <button
+                  type="button"
+                  data-i={i}
+                  onMouseMove={() => setSel(i)}
+                  onClick={() => run(r)}
+                  className={cx("flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm transition-colors", i === sel && "bg-hover")}
+                >
+                  <span className="min-w-0 flex-1 truncate">{r.label}</span>
+                  {r.hint && <Kbd>{r.hint}</Kbd>}
+                  {i === sel && <span className="text-xs text-faint">↵</span>}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       </div>
     </div>
   );
 }
 
+/* ── Toasts ──────────────────────────────────── */
+
 function Toasts() {
-  const { toasts } = useStore();
+  const { toasts, dismissToast } = useStore();
   return (
-    <div aria-live="polite" className="pointer-events-none fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center gap-2">
+    <div aria-live="polite" className="pointer-events-none fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 flex-col items-center gap-2">
       {toasts.map((t) => (
-        <div key={t.id} className="rounded-lg bg-text px-4 py-2.5 text-sm text-bg shadow-pop">
-          {t.text}
+        <div key={t.id} className={cx("anim-toast pointer-events-auto flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm shadow-pop", t.tone === "error" ? "bg-fill-red text-white" : "bg-text text-bg")}>
+          {t.tone === "success" && <span className="anim-pop size-1.5 rounded-full bg-fill-green" aria-hidden="true" />}
+          <span>{t.text}</span>
+          {t.undo && (
+            <button
+              type="button"
+              className="font-semibold underline-offset-2 hover:underline"
+              onClick={() => {
+                t.undo!();
+                dismissToast(t.id);
+              }}
+            >
+              Undo
+            </button>
+          )}
         </div>
       ))}
     </div>
