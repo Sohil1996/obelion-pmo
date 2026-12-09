@@ -1,5 +1,7 @@
 "use client";
 
+import { createPortal } from "react-dom";
+
 import {
   useEffect,
   useId,
@@ -210,16 +212,12 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, className
     if (el) setBar({ left: el.offsetLeft, width: el.offsetWidth });
   }, [value, tabs.length]);
 
-  let lastGroup: string | undefined;
   return (
     <div ref={wrap} role="tablist" aria-label={label} className={cx("no-scrollbar relative flex items-end gap-0.5 overflow-x-auto border-b border-line", className)}>
       {tabs.map((t) => {
         const on = t.id === value;
-        const showGroup = t.group && t.group !== lastGroup;
-        lastGroup = t.group;
         return (
           <div key={t.id} className="flex shrink-0 items-end">
-            {showGroup && <span className="mb-2.5 ml-3 mr-1 hidden text-[11px] font-medium uppercase tracking-wide text-faint first:ml-0 md:inline">{t.group}</span>}
             <button
               role="tab"
               type="button"
@@ -532,8 +530,10 @@ export function Drawer({ open, onClose, title, children, footer, width = 560, la
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
-  if (!open) return null;
-  return (
+  if (!open || typeof document === "undefined") return null;
+  // Portal to <body>: an animated (transformed) page would otherwise trap the
+  // fixed overlay inside the content area and leave the sidebar/header unshaded.
+  return createPortal(
     <div className="fixed inset-0 z-40" role="dialog" aria-modal="true" aria-label={label ?? (typeof title === "string" ? title : "Details")}>
       <button aria-label="Close panel" className="anim-fade absolute inset-0 bg-overlay/60" onClick={onClose} />
       <aside className="anim-drawer absolute inset-y-0 right-0 flex w-full flex-col border-l border-line bg-bg shadow-pop" style={{ maxWidth: width }}>
@@ -546,7 +546,8 @@ export function Drawer({ open, onClose, title, children, footer, width = 560, la
         <div className="flex-1 overflow-y-auto">{children}</div>
         {footer && <div className="flex flex-wrap items-center gap-2 border-t border-line px-5 py-3">{footer}</div>}
       </aside>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
