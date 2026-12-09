@@ -62,6 +62,7 @@ src/
 - **Tokens** are CSS variables in `src/app/globals.css`. `:root` holds light values and `.dark` overrides them. Tailwind classes such as `bg-bg`, `text-muted`, `border-line`, `bg-tone-red-bg text-tone-red` map to them, so every component switches theme automatically.
 - **Type:** Inter (self-hosted via `@fontsource-variable/inter`). Title 36/700, heading 20/600, body 14, caption 12.
 - **Colour:** warm greys, one blue accent. Status colours always come with a word (a tag says "Overdue", it's never just orange).
+- **Brand:** `public/brand/` holds the Obelion PMO logo for light and dark backgrounds and the app icon. `src/app/icon.svg` is the favicon (it follows the browser's light/dark setting) and `src/app/apple-icon.png` is the home-screen icon.
 - **Components** live in `src/components/ui.tsx`; `/design-system` shows them in both themes.
 
 ## Product rules the prototype enforces

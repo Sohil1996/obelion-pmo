@@ -40,6 +40,27 @@ export default function DesignSystemPage() {
         </p>
       </div>
 
+      <section className="flex flex-col gap-3">
+        <SectionTitle>Brand</SectionTitle>
+        <div className="grid gap-3 md:grid-cols-2">
+          {(["light", "dark"] as const).map((mode) => (
+            <div
+              key={mode}
+              className={cx("flex flex-wrap items-center gap-6 rounded-xl border border-line px-6 py-7", mode === "light" ? "bg-white" : "bg-[#191919]")}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/brand/logo-${mode}.svg`} alt={`Obelion PMO logo, ${mode} background`} height={44} width={206} />
+              <span className="flex-1" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/brand/icon-${mode}.svg`} alt={`App icon, ${mode}`} height={44} width={44} />
+            </div>
+          ))}
+        </div>
+        <p className="text-[13px] text-muted">
+          Files in <code className="rounded bg-callout px-1 py-0.5">public/brand/</code>. The mark uses a green-to-cyan gradient, deepened slightly on white so it keeps its contrast. The favicon follows the browser&apos;s light or dark setting.
+        </p>
+      </section>
+
       <div className="grid gap-8 md:grid-cols-3">
         <section className="flex flex-col gap-3">
           <SectionTitle>Type · Inter</SectionTitle>

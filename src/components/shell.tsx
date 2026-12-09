@@ -7,7 +7,7 @@ import { CheckSquare, ChevronRight, Home, Menu, Moon, Palette, Search, Settings,
 import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { isTaskOverdue, needsYou } from "@/lib/selectors";
-import { Avatar, ProjectIcon, cx } from "./ui";
+import { Avatar, Logo, ProjectIcon, cx } from "./ui";
 
 const ShellCtx = createContext<{ openNav: () => void; openSearch: () => void }>({ openNav: () => {}, openSearch: () => {} });
 
@@ -83,9 +83,10 @@ function Sidebar({ onSearch, onClose }: { onSearch: () => void; onClose?: () => 
 
   return (
     <nav aria-label="Main" className="flex h-full flex-col gap-0.5 overflow-y-auto px-2 pb-3 pt-2.5">
-      <div className="flex items-center gap-2.5 px-2.5 pb-3 pt-1.5">
-        <span className="flex size-[22px] items-center justify-center rounded-[5px] bg-text text-xs font-bold text-bg">O</span>
-        <span className="flex-1 text-sm font-semibold">Obelion PMO</span>
+      <div className="flex items-center gap-2.5 pb-3 pl-1.5 pr-1 pt-1">
+        <Link href="/" aria-label="Obelion PMO home" className="flex-1 rounded-md">
+          <Logo height={32} />
+        </Link>
         {onClose && (
           <button aria-label="Close menu" onClick={onClose} className="rounded p-1 text-muted hover:bg-hover">
             <X size={16} />

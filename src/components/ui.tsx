@@ -60,6 +60,19 @@ export const STATUS_TONE: Record<string, Tone> = {
   Dependency: "purple",
 };
 
+/** Obelion PMO wordmark. Swaps to the dark-background version in dark mode. */
+export function Logo({ height = 30, className }: { height?: number; className?: string }) {
+  const width = Math.round((height * 450) / 96);
+  return (
+    <span className={cx("inline-flex shrink-0", className)} style={{ height, width }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/logo-light.svg" alt="Obelion PMO" width={width} height={height} className="block dark:hidden" />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/logo-dark.svg" alt="Obelion PMO" width={width} height={height} className="hidden dark:block" />
+    </span>
+  );
+}
+
 export function Tag({ tone = "gray", children, className }: { tone?: Tone; children: ReactNode; className?: string }) {
   return (
     <span className={cx("inline-flex h-[22px] items-center whitespace-nowrap rounded px-2 text-xs font-medium", TONE[tone], className)}>
