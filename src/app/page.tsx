@@ -215,8 +215,8 @@ export default function HomePage() {
             const p = byId(state.projects, a.projectId);
             return (
               <li key={a.id} className="flex items-start gap-3 py-2 text-sm">
-                <Avatar name={u?.name ?? "?"} tone={u?.tone} size={22} />
-                <div className="min-w-0 flex-1"><span className="font-medium">{u?.name}</span> {a.text}{p && <span className="text-muted"> · {p.name}</span>}</div>
+                <Avatar name={u?.name ?? a.actorId.replace(/^client:/, "")} tone={u?.tone ?? "orange"} size={22} />
+                <div className="min-w-0 flex-1"><span className="font-medium">{u?.name ?? `${a.actorId.replace(/^client:/, "")} (client)`}</span> {a.text}{p && <span className="text-muted"> · {p.name}</span>}</div>
                 <time className="shrink-0 text-xs text-muted" dateTime={a.at}>{formatDateTime(a.at)}</time>
               </li>
             );

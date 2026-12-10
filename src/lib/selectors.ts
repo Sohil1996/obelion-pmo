@@ -67,6 +67,37 @@ export interface GateCheck {
   detail: string;
 }
 
+/* ── Requirement indicators ── */
+
+/** Ready when it has a description, at least one acceptance criterion and an owner, unless overridden. */
+export function readinessAuto(i: BacklogItem): { ready: boolean; missing: string[] } {
+  const missing: string[] = [];
+  if (!i.description.trim()) missing.push("description");
+  if (i.acceptance.length === 0) missing.push("acceptance criteria");
+  if (!i.ownerId) missing.push("owner");
+  return { ready: missing.length === 0, missing };
+}
+export function isReady(i: BacklogItem): boolean {
+  return i.readyOverride ?? readinessAuto(i).ready;
+}
+/** Validated means both the Product Owner and the client have signed it off. */
+export function isValidated(v?: { po?: unknown; client?: unknown }): boolean {
+  return !!v?.po && !!v?.client;
+}
+export function validationLabel(v?: { po?: unknown; client?: unknown }): string {
+  if (isValidated(v)) return "Validated";
+  if (v?.po) return "PO ✓ · client pending";
+  if (v?.client) return "Client ✓ · PO pending";
+  return "Not validated";
+}
+export function requirementGaps(items: BacklogItem[]) {
+  return {
+    notReady: items.filter((i) => !isReady(i)),
+    reqNot: items.filter((i) => !isValidated(i.reqValidation)),
+    acNot: items.filter((i) => !isValidated(i.acValidation)),
+  };
+}
+
 export function gateChecks(s: AppState, r: Release): GateCheck[] {
   const items = releaseItems(s, r).filter((i) => i.type !== "Epic");
   const ev = (id: string, label: string): GateCheck => {
@@ -80,6 +111,11 @@ export function gateChecks(s: AppState, r: Release): GateCheck[] {
       return [
         { id: "items", label: "The release has items in it", kind: "auto", passed: items.length > 0, detail: `${items.length} items` },
         { id: "ac", label: "Every item has acceptance criteria", kind: "auto", passed: items.length > 0 && noAc.length === 0, detail: noAc.length ? `${noAc.length} without criteria` : "All items have criteria" },
+        (() => {
+          const g = requirementGaps(items);
+          const bad = new Set([...g.notReady, ...g.reqNot, ...g.acNot].map((i) => i.id)).size;
+          return { id: "req", label: "All requirements ready and validated", kind: "auto" as const, passed: items.length > 0 && bad === 0, detail: bad ? `${g.notReady.length} not ready · ${g.reqNot.length} requirement${g.reqNot.length === 1 ? "" : "s"} and ${g.acNot.length} criteria set${g.acNot.length === 1 ? "" : "s"} not validated` : "Ready, and validated by the PO and the client" };
+        })(),
         { id: "milestone", label: "Linked to a milestone", kind: "auto", passed: !!r.milestoneId, detail: r.milestoneId ? byId(s.milestones, r.milestoneId)?.title ?? "" : "No milestone linked" },
         { id: "scope", label: "Scope frozen and agreed with the client", kind: "auto", passed: !!r.scope, detail: r.scope ? `Frozen ${r.scope.frozenAt}` : "Freeze the scope first" },
       ];
@@ -367,4 +403,12 @@ export const isTaskOverdue = (t: Task, today = todayISO()) => t.status !== "Done
 
 export function initials(name: string): string {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
+}
+
+/** Who hears about a new decision: project lead, gate role holders and anyone owning work on the project, minus the person recording it. */
+export function decisionAudience(s: AppState, projectId: string | null): string[] {
+  const proj = byId(s.projects, projectId);
+  if (!proj) return [];
+  const owners = s.items.filter((i) => i.projectId === proj.id && i.ownerId).map((i) => i.ownerId!);
+  return [...new Set([proj.leadId, ...Object.values(proj.roles), ...owners].filter((x): x is string => !!x && x !== s.currentUserId && !!byId(s.users, x)))];
 }

@@ -389,6 +389,7 @@ export function Page({
           <Sparkles size={15} className="text-tone-purple" />
           <span className="hidden sm:inline">Copilot</span>
         </button>
+        <ThemeButton />
         <Notifications />
         {actions && <div className="ml-1 hidden shrink-0 items-center gap-2 sm:flex">{actions}</div>}
       </header>
@@ -446,9 +447,9 @@ function Notifications() {
               const isNew = !state.readNotificationsAt || a.at > state.readNotificationsAt;
               return (
                 <button key={a.id} type="button" onClick={() => { close(); if (p) router.push(`/projects/${p.id}`); }} className="flex w-full gap-2.5 rounded-md px-2.5 py-2 text-left hover:bg-hover">
-                  <Avatar name={u?.name ?? "?"} tone={u?.tone} size={22} />
+                  <Avatar name={u?.name ?? a.actorId.replace(/^client:/, "")} tone={u?.tone ?? "orange"} size={22} />
                   <span className="min-w-0 flex-1 text-[13px]">
-                    <span className="font-medium">{u?.name}</span> {a.text}
+                    <span className="font-medium">{u?.name ?? `${a.actorId.replace(/^client:/, "")} (client)`}</span> {a.text}
                     <span className="block text-xs text-muted">
                       {p?.name}
                       {p && " · "}
@@ -622,5 +623,17 @@ function ShortcutsSheet({ open, onClose }: { open: boolean; onClose: () => void 
         ))}
       </div>
     </Modal>
+  );
+}
+
+/** Header theme switch: cycles light → dark → match system. */
+function ThemeButton() {
+  const { pref, resolved, setPref } = useTheme();
+  const next = pref === "light" ? "dark" : pref === "dark" ? "system" : "light";
+  const label = pref === "system" ? `Theme: matching system (${resolved})` : `Theme: ${pref}`;
+  return (
+    <IconButton label={`${label}. Switch to ${next === "system" ? "match system" : next}`} title={`${label} · click for ${next === "system" ? "match system" : next}`} onClick={() => setPref(next)}>
+      <span key={pref} className="anim-pop inline-flex">{pref === "light" ? <Sun size={17} /> : pref === "dark" ? <Moon size={17} /> : <Monitor size={17} />}</span>
+    </IconButton>
   );
 }

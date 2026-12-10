@@ -76,7 +76,16 @@ export interface Client {
   contactEmail: string;
   industry: string;
   accountManagerId: string | null;
-  portal: { enabled: boolean; issuedAt: string | null };
+  portal: { enabled: boolean; issuedAt: string | null; share?: PortalShare; lastSeen?: string | null };
+}
+
+export interface PortalShare {
+  progress: boolean;
+  uat: boolean;
+  requirements: boolean;
+  reports: boolean;
+  decisions: boolean;
+  requests: boolean;
 }
 
 export interface Environment {
@@ -153,6 +162,21 @@ export interface BacklogItem {
   github: { number: number; state: "open" | "closed" } | null;
   comments: Comment[];
   createdAt: string;
+  /** Manual override of computed readiness; undefined means "follow the rule". */
+  readyOverride?: boolean;
+  /** Requirement validated by the Product Owner and by the client. */
+  reqValidation?: Validation;
+  /** Acceptance criteria validated by the Product Owner and by the client. */
+  acValidation?: Validation;
+}
+
+export interface Stamp {
+  by: string; // user id, or the client contact's name
+  at: string;
+}
+export interface Validation {
+  po?: Stamp;
+  client?: Stamp;
 }
 
 export interface Evidence {
@@ -198,6 +222,8 @@ export interface Kpi {
   target: number;
   direction: "higher" | "lower";
   objectiveId: string | null;
+  /** Measured values over time, oldest first. */
+  history?: { date: string; value: number }[];
 }
 
 export interface Objective {
@@ -242,10 +268,14 @@ export interface Decision {
   alternatives: string[];
   decidedBy: string;
   date: string;
-  source: "Manual" | "Gate" | "AI";
+  source: "Manual" | "Gate" | "AI" | "Client";
   supersedes: string | null;
   supersededBy: string | null;
   releaseId: string | null;
+  itemIds?: string[];
+  notified?: string[]; // user ids told about it
+  /** Gate decisions: the phase change they caused (from === to when sent back). */
+  phase?: { from: string; to: string };
 }
 
 export interface Task {

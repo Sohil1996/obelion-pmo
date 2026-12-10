@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Bookmark, Download, GitBranch, Plus, Search, SearchX, X } from "lucide-react";
 import { useStore } from "@/lib/store";
-import { byId, isItemOverdue, itemStage } from "@/lib/selectors";
+import { byId, isItemOverdue, isReady, isValidated, itemStage } from "@/lib/selectors";
+import { ReqIndicators, REQ_LEGEND } from "../req-indicators";
 import { ITEM_PHASES, ITEM_STATUSES, ITEM_TYPES, PRIORITIES, type BacklogItem, type ItemPhase, type ItemType, type Priority, type Project } from "@/lib/types";
 import { useListKeys, usePersistentState } from "@/lib/hooks";
 import { Avatar, Button, Checkbox, Chip, EmptyState, IconButton, Input, PriorityIcon, Segmented, Select, SignalTag, Tip, TypeIcon, cx } from "../ui";
@@ -55,7 +56,7 @@ export function BacklogTab({ project, openItem, initial }: { project: Project; o
     (f.phase === "all" || i.phase === f.phase) &&
     (f.type === "all" || i.type === f.type) &&
     (f.owner === "all" || i.ownerId === f.owner) &&
-    (f.status === "all" || (f.status === "overdue" ? isItemOverdue(state, i) : f.status === "nokpi" ? !i.kpiId && !(i.epicId && byId(state.items, i.epicId)?.kpiId) : f.status === "noac" ? i.acceptance.length === 0 : i.status === f.status)) &&
+    (f.status === "all" || (f.status === "overdue" ? isItemOverdue(state, i) : f.status === "nokpi" ? !i.kpiId && !(i.epicId && byId(state.items, i.epicId)?.kpiId) : f.status === "noac" ? i.acceptance.length === 0 : f.status === "notready" ? !isReady(i) : f.status === "reqnv" ? !isValidated(i.reqValidation) : f.status === "acnv" ? !isValidated(i.acValidation) : i.status === f.status)) &&
     (!f.q || `${i.code} ${i.title}`.toLowerCase().includes(f.q.toLowerCase()));
   const shown = work.filter(match);
   const active = JSON.stringify(f) !== JSON.stringify(EMPTY);
@@ -76,6 +77,22 @@ export function BacklogTab({ project, openItem, initial }: { project: Project; o
 
   return (
     <div className="flex flex-col gap-4">
+      <form
+        className="flex items-center gap-2 rounded-lg border border-dashed border-line px-2 py-1.5 transition-colors focus-within:border-solid focus-within:border-faint"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!quick.trim()) return;
+          const id = actions.addItem({ projectId: project.id, title: quick.trim(), type: quickType, phase: f.phase === "all" ? "Requirements" : f.phase });
+          setQuick("");
+          void id;
+        }}
+      >
+        <Plus size={15} className="ml-1 text-faint" />
+        <input value={quick} onChange={(e) => setQuick(e.target.value)} placeholder="Quick add: type a title and press Enter" aria-label="New item title" className="h-8 flex-1 bg-transparent text-sm outline-none placeholder:text-faint" />
+        <Select aria-label="New item type" value={quickType} onChange={(e) => setQuickType(e.target.value as ItemType)} className="h-7 w-auto border-transparent text-[13px]">
+          {ITEM_TYPES.map((t) => <option key={t}>{t}</option>)}
+        </Select>
+      </form>
       <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
         <Chip on={f.phase === "all"} onClick={() => setF({ ...f, phase: "all" })}>All {work.length}</Chip>
         {ITEM_PHASES.map((p) => (
@@ -101,6 +118,9 @@ export function BacklogTab({ project, openItem, initial }: { project: Project; o
           <option value="overdue">Overdue</option>
           <option value="nokpi">Not linked to a KPI</option>
           <option value="noac">No acceptance criteria</option>
+          <option value="notready">Requirement not ready</option>
+          <option value="reqnv">Requirement not validated</option>
+          <option value="acnv">Criteria not validated</option>
         </Select>
         <Select aria-label="Owner" value={f.owner} onChange={(e) => setF({ ...f, owner: e.target.value })} className="w-auto">
           <option value="all">Anyone</option>
@@ -114,6 +134,7 @@ export function BacklogTab({ project, openItem, initial }: { project: Project; o
       <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
         <span className="tabular-nums">Showing {shown.length} of {work.length}</span>
         <span className="hidden text-xs text-faint md:inline">· ↑↓ to move, Enter to open, x to select</span>
+        <span className="ml-auto hidden items-center gap-3 text-xs text-faint md:flex">{REQ_LEGEND.map((l) => <span key={l.label} className="inline-flex items-center gap-1">{l.icon}{l.label}</span>)}</span>
         {active && (
           <>
             <button type="button" className="text-link hover:underline" onClick={() => setF(EMPTY)}>Clear filters</button>
@@ -221,6 +242,7 @@ export function BacklogTab({ project, openItem, initial }: { project: Project; o
                             </div>
                             <div className="mt-0.5 flex flex-wrap items-center gap-1.5 pl-[22px] text-xs text-muted">
                               <span className="tabular-nums">{i.code}</span>
+                              <ReqIndicators item={i} className="mx-1" />
                               {i.acceptance.length === 0 && <span title="No acceptance criteria">· no criteria</span>}
                               {i.source === "Client request" && <span>· client request</span>}
                             </div>
@@ -247,22 +269,6 @@ export function BacklogTab({ project, openItem, initial }: { project: Project; o
         </div>
       )}
 
-      <form
-        className="flex items-center gap-2 rounded-lg border border-dashed border-line px-2 py-1.5 transition-colors focus-within:border-solid focus-within:border-faint"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!quick.trim()) return;
-          const id = actions.addItem({ projectId: project.id, title: quick.trim(), type: quickType, phase: f.phase === "all" ? "Requirements" : f.phase });
-          setQuick("");
-          void id;
-        }}
-      >
-        <Plus size={15} className="ml-1 text-faint" />
-        <input value={quick} onChange={(e) => setQuick(e.target.value)} placeholder="Add an item and press Enter" aria-label="New item title" className="h-8 flex-1 bg-transparent text-sm outline-none placeholder:text-faint" />
-        <Select aria-label="New item type" value={quickType} onChange={(e) => setQuickType(e.target.value as ItemType)} className="h-7 w-auto border-transparent text-[13px]">
-          {ITEM_TYPES.map((t) => <option key={t}>{t}</option>)}
-        </Select>
-      </form>
     </div>
   );
 }

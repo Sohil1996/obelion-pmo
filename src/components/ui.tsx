@@ -55,7 +55,7 @@ export const STATUS_TONE: Record<string, Tone> = {
   Requirements: "gray", Design: "pink", Development: "blue", Testing: "yellow", "Ready for UAT": "green",
   Planning: "gray", "In Progress": "blue", UAT: "purple", "Pre-Release": "orange", Released: "green", "Post-Release": "gray",
   Epic: "purple", Feature: "blue", Story: "green", Bug: "red", Chore: "gray",
-  Manual: "gray", Gate: "purple", AI: "blue", Draft: "yellow", Sent: "green",
+  Manual: "gray", Gate: "purple", AI: "blue", Client: "orange", Draft: "yellow", Sent: "green",
   Approved: "green", "Sent back": "orange", Superseded: "gray", Current: "green",
   "Client request": "orange", Internal: "gray", Copilot: "blue",
 };

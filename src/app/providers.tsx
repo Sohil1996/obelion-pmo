@@ -34,14 +34,17 @@ function Gate({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const isPublic = PUBLIC.includes(pathname);
+  const isPortal = pathname === "/portal" || pathname.startsWith("/portal/");
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || isPortal) return;
     if (!session && !isPublic) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     if (session && isPublic) router.replace("/");
-  }, [ready, session, isPublic, pathname, router]);
+  }, [ready, session, isPublic, isPortal, pathname, router]);
 
   if (!ready) return <Loading />;
+  // The client portal has its own sign-in and no staff chrome.
+  if (isPortal) return <>{children}</>;
   if (isPublic) return session ? <Loading /> : <>{children}</>;
   if (!session) return <Loading />;
   return <AppShell>{children}</AppShell>;

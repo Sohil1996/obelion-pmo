@@ -5,6 +5,7 @@ import { GitBranch, Link2, MessageSquare } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { byId, isItemOverdue } from "@/lib/selectors";
 import type { BacklogItem } from "@/lib/types";
+import { ReqIndicators } from "./req-indicators";
 import { Avatar, PriorityIcon, ProjectIcon, ScrollFade, SignalTag, Tip, TypeIcon, cx } from "./ui";
 
 export interface Lane {
@@ -84,6 +85,7 @@ export function Kanban({ lanes, onMove, onOpen, showProject }: { lanes: Lane[]; 
                     )}
                     <span className="tabular-nums" title={rel ? `${it.code} · release v${rel.version}` : it.code}>{it.code}</span>
                     {rel && !showProject && <span>· v{rel.version}</span>}
+                    {(it.phase === "Requirements" || it.phase === "Design") && <ReqIndicators item={it} />}
                     <span className="flex-1" />
                     {it.github && <span className="flex items-center gap-0.5" title={`GitHub issue #${it.github.number} · ${it.github.state}`}><GitBranch size={11} />{it.github.number}</span>}
                     {it.dependsOn.length > 0 && <span title={`Depends on ${it.dependsOn.length} item${it.dependsOn.length > 1 ? "s" : ""}`}><Link2 size={11} aria-label="Has dependencies" /></span>}

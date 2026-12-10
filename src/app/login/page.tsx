@@ -93,6 +93,9 @@ function LoginForm() {
                   Forgot password?
                 </button>
               </form>
+              <p className="mt-4 text-center text-[13px] text-muted">
+                A client of ours? <a href="/portal" className="text-link hover:underline">Sign in to the client portal</a>
+              </p>
 
               <div className="mt-10">
                 <div className="mb-2.5 flex items-center gap-3 text-xs text-faint">

@@ -208,8 +208,8 @@ export function OverviewTab({ project, go }: { project: Project; go: (tab: strin
                 const u = byId(state.users, a.actorId);
                 return (
                   <li key={a.id} className="flex items-start gap-3 py-2 text-sm">
-                    <Avatar name={u?.name ?? "?"} tone={u?.tone} size={22} />
-                    <span className="min-w-0 flex-1"><span className="font-medium">{u?.name}</span> {a.text}</span>
+                    <Avatar name={u?.name ?? a.actorId.replace(/^client:/, "")} tone={u?.tone ?? "orange"} size={22} />
+                    <span className="min-w-0 flex-1"><span className="font-medium">{u?.name ?? `${a.actorId.replace(/^client:/, "")} (client)`}</span> {a.text}</span>
                     <time className="shrink-0 text-xs text-muted" dateTime={a.at}>{formatDateTime(a.at)}</time>
                   </li>
                 );

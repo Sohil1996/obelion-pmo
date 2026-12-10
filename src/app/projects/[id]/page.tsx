@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useState } from "react";
-import { CircleGauge, Columns3, Gavel, ListTodo, Plus, Rocket, Settings2, ShieldAlert, Target, UsersRound, Waypoints } from "lucide-react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { CircleGauge, Columns3, Gavel, LayoutList, List, ListTodo, Plus, Rocket, Settings2, ShieldAlert, Target, UsersRound, Waypoints, Map as MapIcon, Landmark } from "lucide-react";
 import { Page } from "@/components/shell";
-import { Avatar, Button, Chip, EmptyState, ProjectIcon, Select, StatusTag, Tabs, Tag, type TabDef } from "@/components/ui";
+import { Avatar, Button, Chip, cx, EmptyState, Kbd, ProjectIcon, Segmented, Select, StatusTag, Tabs, Tag, type TabDef } from "@/components/ui";
 import { ItemDrawer } from "@/components/item-drawer";
 import { Kanban } from "@/components/kanban";
 import { DecisionLog } from "@/components/decision-log";
@@ -19,15 +19,23 @@ import { formatDate } from "@/lib/dates";
 import { byId, healthTone, nextRelease, projectStats, releaseDaysLate } from "@/lib/selectors";
 import { ITEM_PHASES, RACI_ROLES, type ItemPhase } from "@/lib/types";
 
-const TABS = ["overview", "strategy", "roadmap", "backlog", "board", "releases", "raid", "decisions", "people", "setup"] as const;
+const TABS = ["overview", "plan", "work", "releases", "governance", "team"] as const;
 type TabId = (typeof TABS)[number];
+/** Older links (?tab=backlog etc.) still land in the right place. */
+const LEGACY: Record<string, [TabId, string]> = {
+  strategy: ["plan", "strategy"], roadmap: ["plan", "roadmap"],
+  backlog: ["work", "list"], board: ["work", "board"],
+  raid: ["governance", "raid"], decisions: ["governance", "decisions"],
+  people: ["team", "people"], setup: ["team", "setup"],
+};
+const VIEWS: Record<string, string[]> = { plan: ["strategy", "roadmap"], work: ["list", "board"], governance: ["raid", "decisions"], team: ["people", "setup"] };
 
 function ProjectView() {
   const { id } = useParams<{ id: string }>();
   const search = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const { state } = useStore();
+  const { state, actions } = useStore();
   const project = byId(state.projects, id);
 
   const setQuery = useCallback(
@@ -51,10 +59,14 @@ function ProjectView() {
     );
   }
 
-  const raw = search.get("tab");
-  const tab: TabId = (TABS as readonly string[]).includes(raw ?? "") ? (raw as TabId) : "overview";
+  const raw = search.get("tab") ?? "";
+  const legacy = LEGACY[raw];
+  const tab: TabId = legacy ? legacy[0] : (TABS as readonly string[]).includes(raw) ? (raw as TabId) : "overview";
+  const viewRaw = legacy ? legacy[1] : search.get("view") ?? "";
+  const view = VIEWS[tab] ? (VIEWS[tab]!.includes(viewRaw) ? viewRaw : VIEWS[tab]![0]!) : "";
   const go = (t: string, extra?: string) => {
-    const patch: Record<string, string | null> = { tab: t === "overview" ? null : t, release: null, status: null };
+    const L = LEGACY[t];
+    const patch: Record<string, string | null> = { tab: L ? L[0] : t === "overview" ? null : t, view: L ? L[1] : null, release: null, status: null };
     if (extra) {
       const [k, v] = extra.split("=");
       patch[k!] = v!;
@@ -72,16 +84,22 @@ function ProjectView() {
 
   const tabs: TabDef<TabId>[] = [
     { id: "overview", label: "Overview", icon: <CircleGauge size={15} /> },
-    { id: "strategy", label: "Strategy", icon: <Target size={15} /> },
-    { id: "roadmap", label: "Roadmap", icon: <Waypoints size={15} />, count: count((m) => m.projectId === project.id, state.milestones) },
-    { id: "backlog", label: "Backlog", icon: <ListTodo size={15} />, count: items.filter((i) => i.type !== "Epic").length },
-    { id: "board", label: "Board", icon: <Columns3 size={15} /> },
+    { id: "plan", label: "Plan", icon: <Target size={15} /> },
+    { id: "work", label: "Work", icon: <ListTodo size={15} />, count: items.filter((i) => i.type !== "Epic").length },
     { id: "releases", label: "Releases", icon: <Rocket size={15} />, count: count((r) => r.projectId === project.id, state.releases) },
-    { id: "raid", label: "RAID", icon: <ShieldAlert size={15} />, count: st.openRaid.length },
-    { id: "decisions", label: "Decisions", icon: <Gavel size={15} />, count: state.decisions.filter((d) => d.projectId === project.id && !d.supersededBy).length },
-    { id: "people", label: "People", icon: <UsersRound size={15} />, count: RACI_ROLES.filter((r) => project.roles[r]).length },
-    { id: "setup", label: "Setup", icon: <Settings2 size={15} /> },
+    { id: "governance", label: "Governance", icon: <Landmark size={15} />, count: st.openRaid.length + state.decisions.filter((d) => d.projectId === project.id && !d.supersededBy).length },
+    { id: "team", label: "Team & setup", icon: <UsersRound size={15} /> },
   ];
+  const sub: Record<string, { id: string; label: React.ReactNode }[]> = {
+    plan: [{ id: "strategy", label: <><Target size={14} /> Strategy</> }, { id: "roadmap", label: <><Waypoints size={14} /> Roadmap</> }],
+    work: [{ id: "list", label: <><List size={14} /> List</> }, { id: "board", label: <><Columns3 size={14} /> Board</> }],
+    governance: [{ id: "raid", label: <><ShieldAlert size={14} /> Risks · RAID {st.openRaid.length}</> }, { id: "decisions", label: <><Gavel size={14} /> Decisions {state.decisions.filter((d) => d.projectId === project.id && !d.supersededBy).length}</> }],
+    team: [{ id: "people", label: <><UsersRound size={14} /> People & roles</> }, { id: "setup", label: <><Settings2 size={14} /> Setup</> }],
+  };
+  const newItem = () => {
+    const nid = actions.addItem({ projectId: project.id, title: "Untitled item" });
+    openItem(nid);
+  };
 
   return (
     <Page
@@ -113,18 +131,31 @@ function ProjectView() {
 
       <Tabs<TabId> label="Project sections" value={tab} onChange={(t) => go(t)} tabs={tabs} className="-mb-3" />
 
-      <div key={tab} className="anim-enter">
+      {sub[tab] && (
+        <div className={cx("z-10 -mt-2 flex flex-wrap items-center gap-3", tab === "work" && "sticky top-12 -mx-1 bg-bg/90 px-1 py-2 backdrop-blur-md")}>
+          <Segmented label="View" value={view} onChange={(v) => setQuery({ view: v === VIEWS[tab]![0] ? null : v, tab, status: null })} options={sub[tab]!} />
+          <span className="flex-1" />
+          {tab === "work" && (
+            <Button variant="primary" onClick={newItem} title="New item (N)">
+              <Plus size={14} /> New item <Kbd>N</Kbd>
+            </Button>
+          )}
+        </div>
+      )}
+
+      <div key={tab + view} className="anim-enter">
         {tab === "overview" && <OverviewTab project={project} go={go} />}
-        {tab === "strategy" && <StrategyTab project={project} openItem={openItem} />}
-        {tab === "roadmap" && <RoadmapTab project={project} />}
-        {tab === "backlog" && <BacklogTab key={search.get("status") ?? ""} project={project} openItem={openItem} initial={search.get("status") ? { status: search.get("status")! } : undefined} />}
-        {tab === "board" && <BoardTab projectId={project.id} openItem={openItem} />}
+        {tab === "plan" && view === "strategy" && <StrategyTab project={project} openItem={openItem} />}
+        {tab === "plan" && view === "roadmap" && <RoadmapTab project={project} />}
+        {tab === "work" && view === "list" && <BacklogTab key={search.get("status") ?? ""} project={project} openItem={openItem} initial={search.get("status") ? { status: search.get("status")! } : undefined} />}
+        {tab === "work" && view === "board" && <BoardTab projectId={project.id} openItem={openItem} />}
         {tab === "releases" && <ReleasesTab project={project} selected={search.get("release")} onSelect={(r) => setQuery({ release: r })} openItem={openItem} />}
-        {tab === "raid" && <RaidTab project={project} />}
-        {tab === "decisions" && <DecisionLog projectId={project.id} />}
-        {tab === "people" && <PeopleTab project={project} />}
-        {tab === "setup" && <SetupTab project={project} />}
+        {tab === "governance" && view === "raid" && <RaidTab project={project} />}
+        {tab === "governance" && view === "decisions" && <DecisionLog projectId={project.id} focusId={search.get("decision")} />}
+        {tab === "team" && view === "people" && <PeopleTab project={project} />}
+        {tab === "team" && view === "setup" && <SetupTab project={project} />}
       </div>
+      <NewItemKey enabled={tab === "work"} onNew={newItem} />
 
       <ItemDrawer itemId={search.get("item")} onClose={() => setQuery({ item: null })} />
     </Page>
@@ -156,14 +187,27 @@ function BoardTab({ projectId, openItem }: { projectId: string; openItem: (id: s
         }}
         onOpen={openItem}
       />
-      <Button variant="ghost" size="sm" className="self-start" onClick={() => {
-        const id = actions.addItem({ projectId, title: "Untitled item" });
-        openItem(id);
-      }}>
-        <Plus size={13} /> New item
-      </Button>
     </div>
   );
+}
+
+/** Press N anywhere on the Work tab to add an item. */
+function NewItemKey({ enabled, onNew }: { enabled: boolean; onNew: () => void }) {
+  useEffect(() => {
+    if (!enabled) return;
+    const h = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector("dialog[open], [role=dialog]")) return;
+      if (e.key === "n" || e.key === "N") {
+        e.preventDefault();
+        onNew();
+      }
+    };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [enabled, onNew]);
+  return null;
 }
 
 export default function ProjectPage() {

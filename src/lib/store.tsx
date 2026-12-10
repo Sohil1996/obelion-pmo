@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createSeed, SEED_VERSION } from "./seed";
 import { todayISO } from "./dates";
-import { byId, gateChecks, gateKeeper, nextReleasePhase, nextVersion } from "./selectors";
+import { byId, decisionAudience, gateChecks, gateKeeper, nextReleasePhase, nextVersion } from "./selectors";
 import {
   ITEM_PHASES,
   type AppState,
@@ -34,7 +34,7 @@ const SESSION_KEY = "obelion-pmo:session";
 export const uid = (p: string) =>
   `${p}-${typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10)}`;
 
-type Log = { text: string; projectId?: string | null };
+type Log = { text: string; projectId?: string | null; actorId?: string };
 export type Toast = { id: string; text: string; tone?: "default" | "success" | "error"; undo?: () => void };
 
 function useAppStore() {
@@ -82,7 +82,7 @@ function useAppStore() {
       if (!log) return next;
       return {
         ...next,
-        activity: [{ id: uid("a"), at: new Date().toISOString(), actorId: prev.currentUserId, projectId: log.projectId ?? null, text: log.text }, ...next.activity].slice(0, 300),
+        activity: [{ id: uid("a"), at: new Date().toISOString(), actorId: log.actorId ?? prev.currentUserId, projectId: log.projectId ?? null, text: log.text }, ...next.activity].slice(0, 300),
       };
     });
   }, []);
@@ -261,7 +261,7 @@ function useAppStore() {
                   signoffs: [...r.signoffs, { id: uid("s"), from: r.phase, to, role: k.role, userId: st.currentUserId, at: new Date().toISOString(), outcome: "Approved", note }],
                 }),
               },
-              { projectId: r.projectId, title: `Release v${r.version} approved to leave ${r.phase}`, rationale: note || "All readiness checks passed.", alternatives: [], decidedBy: st.currentUserId, date: todayISO(), source: "Gate", supersedes: null, supersededBy: null, releaseId },
+              { projectId: r.projectId, title: `Release v${r.version} approved to leave ${r.phase}`, rationale: note || "All readiness checks passed.", alternatives: [], decidedBy: st.currentUserId, date: todayISO(), source: "Gate", supersedes: null, supersededBy: null, releaseId, phase: { from: r.phase, to }, notified: gateNotified(st, r.projectId) },
             ),
           { text: `approved ${pname(r.projectId)} v${r.version}: ${r.phase} → ${to}`, projectId: r.projectId },
         );
@@ -276,7 +276,7 @@ function useAppStore() {
           (st) =>
             addDecision(
               { ...st, releases: patch(st.releases, releaseId, { gate: null, signoffs: [...r.signoffs, { id: uid("s"), from: r.phase, to: r.phase, role: k!.role, userId: st.currentUserId, at: new Date().toISOString(), outcome: "Sent back", note }] }) },
-              { projectId: r.projectId, title: `Release v${r.version} sent back in ${r.phase}`, rationale: note || "Not ready.", alternatives: [], decidedBy: st.currentUserId, date: todayISO(), source: "Gate", supersedes: null, supersededBy: null, releaseId },
+              { projectId: r.projectId, title: `Release v${r.version} sent back in ${r.phase}`, rationale: note || "Not ready.", alternatives: [], decidedBy: st.currentUserId, date: todayISO(), source: "Gate", supersedes: null, supersededBy: null, releaseId, phase: { from: r.phase, to: r.phase }, notified: gateNotified(st, r.projectId) },
             ),
           { text: `sent back ${pname(r.projectId)} v${r.version} in ${r.phase}`, projectId: r.projectId },
         );
@@ -421,7 +421,19 @@ function useAppStore() {
         toast("KPI added", { tone: "success" });
       },
       updateKpi(id: string, p: Partial<Kpi>) {
-        mutate((st) => ({ ...st, kpis: patch(st.kpis, id, p) }));
+        mutate((st) => ({
+          ...st,
+          kpis: st.kpis.map((k) => {
+            if (k.id !== id) return k;
+            const next = { ...k, ...p };
+            if (p.current !== undefined && Number.isFinite(p.current)) {
+              const today = todayISO();
+              const hist = (k.history ?? []).filter((x) => x.date !== today);
+              next.history = [...hist, { date: today, value: p.current }];
+            }
+            return next;
+          }),
+        }));
       },
       addMilestone(m: Omit<Milestone, "id" | "done">) {
         mutate((st) => ({ ...st, milestones: [...st.milestones, { ...m, id: uid("m"), done: false }] }), { text: `added milestone “${m.title}”`, projectId: m.projectId });
@@ -451,15 +463,63 @@ function useAppStore() {
 
       /* ── Decisions (never edited: superseded) ── */
       recordDecision(d: Omit<Decision, "id" | "number" | "decidedBy" | "date" | "supersededBy">) {
+        // Everyone who holds a gate role on the project, plus its lead, is told.
+        const notified = d.notified ?? decisionAudience(s(), d.projectId);
+        const number = Math.max(0, ...s().decisions.map((x) => x.number)) + 1;
         mutate((st) => {
-          let next = addDecision(st, { ...d, decidedBy: st.currentUserId, date: todayISO(), supersededBy: null });
+          let next = addDecision(st, { ...d, notified, decidedBy: st.currentUserId, date: todayISO(), supersededBy: null });
           if (d.supersedes) {
             const newId = next.decisions[next.decisions.length - 1]!.id;
             next = { ...next, decisions: patch(next.decisions, d.supersedes, { supersededBy: newId }) };
           }
           return next;
         }, { text: d.supersedes ? `recorded a decision superseding #${byId(s().decisions, d.supersedes)?.number}` : `recorded decision “${d.title}”`, projectId: d.projectId });
-        toast("Decision recorded", { tone: "success" });
+        toast(`Decision #${number} recorded · ${notified.length} ${notified.length === 1 ? "person" : "people"} notified`, { tone: "success" });
+      },
+
+      /* ── Requirement indicators ── */
+      validateItem(id: string, which: "req" | "ac", as: "po" | "client", on: boolean, clientName?: string) {
+        const it = byId(s().items, id);
+        if (!it) return;
+        const key = which === "req" ? "reqValidation" : "acValidation";
+        const cur = { ...(it[key] ?? {}) };
+        if (on) cur[as] = { by: as === "po" ? s().currentUserId : clientName ?? "Client", at: todayISO() };
+        else delete cur[as];
+        const prev = snapshot();
+        const what = `${which === "req" ? "requirement" : "acceptance criteria"} for ${it.code}`;
+        mutate((st) => ({ ...st, items: patch(st.items, id, { [key]: cur } as Partial<BacklogItem>) }), { text: `${on ? "validated" : "withdrew validation of"} ${what}${as === "client" ? " in the client portal" : ""}`, projectId: it.projectId, actorId: as === "client" ? `client:${clientName ?? "Client"}` : undefined });
+        toast(`${on ? "Validated" : "Validation withdrawn"}: ${what}`, { undo: () => restore(prev) });
+      },
+      setReadyOverride(id: string, v: boolean | undefined) {
+        const prev = snapshot();
+        mutate((st) => ({ ...st, items: st.items.map((i) => (i.id === id ? { ...i, readyOverride: v } : i)) }));
+        toast(v === undefined ? "Readiness follows the rule again" : `Marked ${v ? "ready" : "not ready"} by hand`, { undo: () => restore(prev) });
+      },
+
+      /* ── Client portal (actions taken by the client) ── */
+      clientSignoffUat(releaseId: string, approve: boolean, comment: string, contact: string) {
+        const r = byId(s().releases, releaseId);
+        if (!r) return;
+        const actorId = `client:${contact}`;
+        mutate((st) => {
+          let next: AppState = st;
+          if (approve) next = { ...next, releases: patch(next.releases, releaseId, { evidence: { ...r.evidence, "uat-signoff": { url: "portal", note: `Signed off in the client portal by ${contact}${comment ? `: “${comment}”` : ""}`, by: actorId, at: new Date().toISOString() } } }) };
+          next = addDecision(next, { projectId: r.projectId, title: approve ? `Client approved UAT for v${r.version}` : `Client returned v${r.version} from UAT`, rationale: comment || (approve ? "Accepted as delivered." : "Changes requested."), alternatives: [], decidedBy: actorId, date: todayISO(), source: "Client", supersedes: null, supersededBy: null, releaseId, notified: [] });
+          return next;
+        }, { text: approve ? `signed off UAT for v${r.version} in the client portal` : `returned v${r.version} from UAT: “${comment}”`, projectId: r.projectId, actorId });
+        toast(approve ? "Sign-off sent. The project team has been notified." : "Feedback sent to the project team.", { tone: "success" });
+      },
+      clientRequest(projectId: string, title: string, description: string, contact: string) {
+        const p = byId(s().projects, projectId);
+        if (!p) return;
+        const prefix = p.github.prefix || p.letter;
+        const n = Math.max(0, ...s().items.filter((i) => i.projectId === projectId).map((i) => Number(i.code.split("-").pop()) || 0)) + 1;
+        const item: BacklogItem = { id: uid("itm"), projectId, code: `${prefix}-${n}`, type: "Feature", title, description, acceptance: [], phase: "Requirements", status: "Todo", priority: "Medium", releaseId: null, ownerId: p.roles["Product Owner"] ?? p.leadId, epicId: null, personaId: null, kpiId: null, points: null, tags: [], dependsOn: [], source: "Client request", github: null, comments: [], createdAt: todayISO(), reqValidation: { client: { by: contact, at: todayISO() } } };
+        mutate((st) => ({ ...st, items: [...st.items, item] }), { text: `raised a request “${title}” in the client portal`, projectId, actorId: `client:${contact}` });
+        toast("Request sent. It's now in the project backlog.", { tone: "success" });
+      },
+      portalSeen(clientId: string) {
+        mutate((st) => ({ ...st, clients: patch(st.clients, clientId, { portal: { ...byId(st.clients, clientId)!.portal, lastSeen: new Date().toISOString() } }) }));
       },
 
       /* ── RAID ── */
@@ -545,6 +605,11 @@ function useAppStore() {
 
 type Store = ReturnType<typeof useAppStore>;
 const StoreContext = createContext<Store | null>(null);
+
+/** Project lead plus everyone holding a gate role, minus the person acting. */
+function gateNotified(st: AppState, projectId: string | null): string[] {
+  return decisionAudience(st, projectId);
+}
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const store = useAppStore();

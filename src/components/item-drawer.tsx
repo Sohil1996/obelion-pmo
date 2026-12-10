@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, ExternalLink, GitBranch, Link2, Plus, Trash2, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { formatDate, formatDateTime } from "@/lib/dates";
-import { byId, isItemOverdue, itemStage, itemTarget } from "@/lib/selectors";
+import { byId, isItemOverdue, isReady, isValidated, itemStage, itemTarget, readinessAuto } from "@/lib/selectors";
 import { ITEM_PHASES, ITEM_TYPES, PRIORITIES, type BacklogItem, type ItemPhase, type ItemType, type Priority } from "@/lib/types";
 import { Avatar, Button, Drawer, Hint, IconButton, InlineSelect, Input, PriorityIcon, SavedTick, StatusTag, Switch, Tag, Textarea, TypeIcon, cx } from "./ui";
 
@@ -228,6 +228,9 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string | null; onClose
           </form>
         </section>
 
+        {it.type !== "Epic" && <RequirementChecks item={it} />}
+        <ItemDecisions itemId={it.id} projectId={it.projectId} />
+
         <section className="flex flex-col gap-2">
           <h3 className="text-[13px] font-semibold">Depends on</h3>
           {deps.map((d) => (
@@ -278,5 +281,89 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string | null; onClose
         )}
       </div>
     </Drawer>
+  );
+}
+
+
+/* ── Requirement readiness and validation ── */
+function RequirementChecks({ item: it }: { item: BacklogItem }) {
+  const { state, actions } = useStore();
+  const p = byId(state.projects, it.projectId)!;
+  const client = byId(state.clients, p.clientId);
+  const poId = p.roles["Product Owner"];
+  const po = byId(state.users, poId);
+  const isPO = state.currentUserId === poId;
+  const auto = readinessAuto(it);
+  const ready = isReady(it);
+  const who = (by: string) => byId(state.users, by)?.name ?? by;
+  const VRow = ({ which, label }: { which: "req" | "ac"; label: string }) => {
+    const v = which === "req" ? it.reqValidation : it.acValidation;
+    const ok = isValidated(v);
+    return (
+      <div className="flex flex-col gap-2 border-t border-line py-3 first:border-t-0">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-[13px] font-medium">{label}</span>
+          <Tag tone={ok ? "green" : v?.po || v?.client ? "orange" : "gray"}>{ok ? "Validated" : "Not validated"}</Tag>
+        </div>
+        <div className="grid grid-cols-2 gap-2 text-[13px]">
+          <label className={cx("flex items-start gap-2 rounded-md border border-line p-2", !isPO && "opacity-80")} title={isPO ? "" : `Only the Product Owner (${po?.name ?? "unassigned"}) can validate`}>
+            <input type="checkbox" className="mt-0.5 accent-[var(--accent)]" checked={!!v?.po} disabled={!isPO || (which === "ac" && it.acceptance.length === 0)} onChange={(e) => actions.validateItem(it.id, which, "po", e.target.checked)} />
+            <span><span className="block font-medium">Product Owner</span><span className="text-xs text-muted">{v?.po ? `${who(v.po.by)} · ${formatDate(v.po.at)}` : po ? `Waiting on ${po.name}` : "No Product Owner assigned"}</span></span>
+          </label>
+          <div className="flex items-start gap-2 rounded-md border border-line p-2">
+            <span className={cx("mt-0.5 inline-flex size-4 items-center justify-center rounded-full", v?.client ? "bg-tone-green-bg text-tone-green" : "bg-tone-gray-bg text-faint")}>{v?.client ? "✓" : ""}</span>
+            <span><span className="block font-medium">Client</span><span className="text-xs text-muted">{v?.client ? `${v.client.by} · ${formatDate(v.client.at)}` : client?.portal.enabled ? "Validates in the client portal" : "Turn on the client portal to collect it"}</span></span>
+          </div>
+        </div>
+      </div>
+    );
+  };
+  return (
+    <section className="flex flex-col gap-1">
+      <h3 className="flex items-center gap-1 text-[13px] font-semibold">
+        Requirement checks <Hint text="Ready: has a description, acceptance criteria and an owner. Validated: confirmed by both the Product Owner and the client. All three are needed before the release can leave Planning." />
+      </h3>
+      <div className="rounded-lg border border-line px-3">
+        <div className="flex flex-col gap-2 py-3">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[13px] font-medium">Requirement readiness</span>
+            <Tag tone={ready ? "green" : "gray"}>{ready ? "Ready" : "Not ready"}</Tag>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+            <span>{auto.ready ? "Has a description, criteria and an owner." : `Missing: ${auto.missing.join(", ")}.`}</span>
+            <span className="flex-1" />
+            <InlineSelect aria-label="Readiness" value={it.readyOverride === undefined ? "auto" : it.readyOverride ? "ready" : "not"} onChange={(e) => actions.setReadyOverride(it.id, e.target.value === "auto" ? undefined : e.target.value === "ready")}>
+              <option value="auto">Follow the rule</option>
+              <option value="ready">Ready (by hand)</option>
+              <option value="not">Not ready (by hand)</option>
+            </InlineSelect>
+          </div>
+        </div>
+        <VRow which="req" label="Requirement validation" />
+        <VRow which="ac" label="Acceptance criteria validation" />
+      </div>
+      {!client?.portal.enabled && <p className="text-xs text-muted">Client validation happens in the client portal. <Link href={`/clients/${client?.id ?? ""}`} className="text-link hover:underline">Set it up</Link></p>}
+    </section>
+  );
+}
+
+function ItemDecisions({ itemId, projectId }: { itemId: string; projectId: string }) {
+  const { state } = useStore();
+  const ds = state.decisions.filter((d) => d.itemIds?.includes(itemId)).sort((a, b) => b.number - a.number);
+  if (!ds.length) return null;
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="text-[13px] font-medium text-muted">Decisions</h3>
+      <ul className="flex flex-col gap-1">
+        {ds.map((d) => (
+          <li key={d.id}>
+            <Link href={`/projects/${projectId}?tab=governance&view=decisions&decision=${d.id}`} className="flex items-center gap-2 rounded px-1.5 py-1 text-[13px] hover:bg-hover">
+              <span className="tabular-nums text-muted">#{d.number}</span>
+              <span className={cx("truncate", d.supersededBy && "text-muted line-through")}>{d.title}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

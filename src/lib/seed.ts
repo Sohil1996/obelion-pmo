@@ -4,7 +4,7 @@ import type { AppState, BacklogItem, ItemPhase, ItemStatus, ItemType, Priority, 
  * Demo workspace. Everything on screen is computed from this.
  * Bump SEED_VERSION when you change it so browsers drop their saved copy.
  */
-export const SEED_VERSION = 10;
+export const SEED_VERSION = 11;
 
 const roles = (r: Partial<Record<RaciRole, string | null>>): Record<RaciRole, string | null> => ({
   "Product Manager": null,
@@ -103,6 +103,25 @@ export function createSeed(): AppState {
     item(bt, "BT", "Feature", "Order intake form", "Requirements", "Todo", "Medium", null, { ownerId: "u-lina" }),
   ];
 
+  // Requirement indicators: delivered work is validated by the PO and the client; new requirements are at mixed stages.
+  const contact: Record<string, string> = { [pnu]: "Aldaana Almuqrin", [cg]: "Aldaana Almuqrin", [go]: "GO Telecom", [ts]: "Procurement office", [mob]: "Aldaana Almuqrin", [bt]: "Operations" };
+  const later: ItemPhase[] = ["Development", "Testing", "Ready for UAT"];
+  for (const it of items) {
+    if (it.type === "Epic") continue;
+    const stamp = (by: string, at: string) => ({ by, at });
+    if (later.includes(it.phase)) {
+      if (!it.description) it.description = `${it.title} for ${it.projectId === pnu ? "university faculties" : "the client's users"}.`;
+      it.reqValidation = { po: stamp("u-rana", "2026-09-10"), client: stamp(contact[it.projectId]!, "2026-09-12") };
+      if (it.acceptance.length) it.acValidation = { po: stamp("u-rana", "2026-09-10"), client: stamp(contact[it.projectId]!, "2026-09-12") };
+    }
+  }
+  const byTitle = (t: string) => items.find((i) => i.title === t)!;
+  Object.assign(byTitle("Backup policy templates"), { description: "Ready-made backup schedules faculties can apply in one click.", acceptance: ["Three templates: daily, weekly, monthly", "Applying a template takes one click"], reqValidation: { po: { by: "u-rana", at: "2026-11-20" }, client: { by: "Aldaana Almuqrin", at: "2026-11-24" } }, acValidation: { po: { by: "u-rana", at: "2026-11-20" }, client: { by: "Aldaana Almuqrin", at: "2026-11-24" } } });
+  Object.assign(byTitle("Chargeback reports"), { description: "Monthly cost per faculty, ready for finance.", acceptance: ["Export to Excel", "Totals match the billing system"], reqValidation: { po: { by: "u-rana", at: "2026-11-21" }, client: { by: "Aldaana Almuqrin", at: "2026-11-25" } }, acValidation: { po: { by: "u-rana", at: "2026-11-21" } } });
+  Object.assign(byTitle("Tag governance rules"), { description: "Every resource carries owner, faculty and cost-centre tags.", acceptance: ["Untagged resources are flagged within 1 hour"], reqValidation: { po: { by: "u-rana", at: "2026-11-28" } } });
+  Object.assign(byTitle("Approval workflow for large VMs"), { description: "Requests above 16 vCPU go to the faculty IT head." });
+  Object.assign(byTitle("Partner API keys"), { description: "Partners create and rotate their own API keys.", acceptance: ["Keys can be revoked instantly"], source: "Client request", reqValidation: { client: { by: "Aldaana Almuqrin", at: "2026-12-02" } } });
+
   const scope100 = items.filter((i) => i.releaseId === "r-pnu-100" && i.title !== "Quota management per faculty").map((i) => i.id);
   const scopeCg = items.filter((i) => i.releaseId === "r-cg-090").map((i) => i.id);
 
@@ -130,7 +149,7 @@ export function createSeed(): AppState {
       { id: "u-lina", name: "Lina Saeed", email: "lina@opex.com.sa", password: "demo1234", tone: "green", role: "Member", title: "QA lead", department: "Quality", active: true },
     ],
     clients: [
-      { id: "c-nitc", name: "NITC / PNU", contactName: "Aldaana Almuqrin", contactEmail: "a.almuqrin@nitc.example", industry: "Government", accountManagerId: "u-fatima", portal: { enabled: true, issuedAt: "2026-06-01" } },
+      { id: "c-nitc", name: "NITC / PNU", contactName: "Aldaana Almuqrin", contactEmail: "a.almuqrin@nitc.example", industry: "Government", accountManagerId: "u-fatima", portal: { enabled: true, issuedAt: "2026-06-01", lastSeen: "2026-12-08T10:20:00Z", share: { progress: true, uat: true, requirements: true, reports: true, decisions: true, requests: true } } },
       { id: "c-go", name: "GO Telecom", contactName: "", contactEmail: "", industry: "Telecom", accountManagerId: "u-fatima", portal: { enabled: false, issuedAt: null } },
       { id: "c-tasama", name: "TASAMA", contactName: "Procurement office", contactEmail: "pmo@tasama.example", industry: "Technology", accountManagerId: "u-rana", portal: { enabled: false, issuedAt: null } },
       { id: "c-yotta", name: "Yotta", contactName: "Delivery team", contactEmail: "delivery@yotta.example", industry: "Education", accountManagerId: null, portal: { enabled: false, issuedAt: null } },
@@ -225,10 +244,10 @@ export function createSeed(): AppState {
       { id: "o6", projectId: cg, title: "Onboard approved vendors" },
     ],
     kpis: [
-      { id: "k-selfservice", projectId: pnu, name: "Self-service adoption", unit: "%", current: 20, target: 80, direction: "higher", objectiveId: "o1" },
-      { id: "k-uptime", projectId: pnu, name: "Service uptime", unit: "%", current: 99.5, target: 99.9, direction: "higher", objectiveId: "o2" },
-      { id: "k-incident", projectId: pnu, name: "Incident response time", unit: "min", current: 45, target: 15, direction: "lower", objectiveId: "o3" },
-      { id: "k-cg-vendors", projectId: cg, name: "Vendors live", unit: "", current: 6, target: 20, direction: "higher", objectiveId: "o6" },
+      { id: "k-selfservice", projectId: pnu, name: "Self-service adoption", unit: "%", current: 20, target: 80, direction: "higher", objectiveId: "o1", history: [{ date: "2026-07-01", value: 5 }, { date: "2026-08-01", value: 8 }, { date: "2026-09-01", value: 12 }, { date: "2026-10-01", value: 15 }, { date: "2026-11-01", value: 18 }, { date: "2026-12-01", value: 20 }] },
+      { id: "k-uptime", projectId: pnu, name: "Service uptime", unit: "%", current: 99.5, target: 99.9, direction: "higher", objectiveId: "o2", history: [{ date: "2026-07-01", value: 99.1 }, { date: "2026-08-01", value: 99.2 }, { date: "2026-09-01", value: 99.4 }, { date: "2026-10-01", value: 99.3 }, { date: "2026-11-01", value: 99.5 }, { date: "2026-12-01", value: 99.5 }] },
+      { id: "k-incident", projectId: pnu, name: "Incident response time", unit: "min", current: 45, target: 15, direction: "lower", objectiveId: "o3", history: [{ date: "2026-07-01", value: 70 }, { date: "2026-08-01", value: 62 }, { date: "2026-09-01", value: 58 }, { date: "2026-10-01", value: 50 }, { date: "2026-11-01", value: 48 }, { date: "2026-12-01", value: 45 }] },
+      { id: "k-cg-vendors", projectId: cg, name: "Vendors live", unit: "", current: 6, target: 20, direction: "higher", objectiveId: "o6", history: [{ date: "2026-07-01", value: 2 }, { date: "2026-08-01", value: 3 }, { date: "2026-09-01", value: 3 }, { date: "2026-10-01", value: 4 }, { date: "2026-11-01", value: 5 }, { date: "2026-12-01", value: 6 }] },
     ],
     milestones: [
       { id: "m1", projectId: pnu, title: "Pilot live", date: "2026-05-31", done: true },
@@ -250,9 +269,9 @@ export function createSeed(): AppState {
       { id: "sh3", projectId: cg, name: "Finance steering group", company: "NITC", role: "Budget owner", raci: "Informed", email: "finance@nitc.example" },
     ],
     decisions: [
-      { id: "d1", number: 1, projectId: pnu, title: "Use university single sign-on instead of local accounts", rationale: "Leavers must lose access the same day; local accounts can't guarantee it.", alternatives: ["Local accounts with MFA", "Azure AD B2C"], decidedBy: "u-rana", date: "2026-03-02", source: "Manual", supersedes: null, supersededBy: null, releaseId: "r-pnu-090" },
-      { id: "d2", number: 2, projectId: pnu, title: "Release v1.0.0 approved to leave Planning", rationale: "Scope agreed with NITC; every item has acceptance criteria.", alternatives: [], decidedBy: "u-fatima", date: "2026-06-10", source: "Gate", supersedes: null, supersededBy: null, releaseId: "r-pnu-100" },
-      { id: "d3", number: 3, projectId: pnu, title: "Defer quota management to v1.1.0", rationale: "Protect the September date.", alternatives: ["Ship a read-only quota view in 1.0.0"], decidedBy: "u-rana", date: "2026-08-18", source: "Manual", supersedes: null, supersededBy: "d4", releaseId: "r-pnu-100" },
+      { id: "d1", number: 1, projectId: pnu, title: "Use university single sign-on instead of local accounts", rationale: "Leavers must lose access the same day; local accounts can't guarantee it.", alternatives: ["Local accounts with MFA", "Azure AD B2C"], decidedBy: "u-rana", date: "2026-03-02", source: "Manual", supersedes: null, supersededBy: null, releaseId: "r-pnu-090", itemIds: ["itm-6"], notified: ["u-ahmed", "u-kareem", "u-fatima"] },
+      { id: "d2", number: 2, projectId: pnu, title: "Release v1.0.0 approved to leave Planning", rationale: "Scope agreed with NITC; every item has acceptance criteria.", alternatives: [], decidedBy: "u-fatima", date: "2026-06-10", source: "Gate", supersedes: null, supersededBy: null, releaseId: "r-pnu-100", phase: { from: "Planning", to: "In Progress" } },
+      { id: "d3", number: 3, projectId: pnu, title: "Defer quota management to v1.1.0", rationale: "Protect the September date.", alternatives: ["Ship a read-only quota view in 1.0.0"], decidedBy: "u-rana", date: "2026-08-18", source: "Manual", supersedes: null, supersededBy: "d4", releaseId: "r-pnu-100", notified: ["u-fatima", "u-kareem"] },
       { id: "d4", number: 4, projectId: pnu, title: "Bring quota management back into v1.0.0", rationale: "NITC made it a condition of UAT sign-off in the 1 September steering meeting.", alternatives: ["Hold the line and ship in 1.1.0", "Manual quota spreadsheet for 3 months"], decidedBy: "u-fatima", date: "2026-09-01", source: "Manual", supersedes: "d3", supersededBy: null, releaseId: "r-pnu-100" },
       { id: "d5", number: 5, projectId: cg, title: "Launch with mada before card payments", rationale: "90% of government buyers pay with mada; card certification takes 8 more weeks.", alternatives: ["Wait for both", "Cards only"], decidedBy: "u-fatima", date: "2026-10-02", source: "Manual", supersedes: null, supersededBy: null, releaseId: "r-cg-100" },
     ],
