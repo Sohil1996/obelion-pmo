@@ -27,47 +27,58 @@ export default function PlansPage() {
         <p className="text-[15px] text-muted">What each plan includes and costs. Prices are in {cur}; payments are handled outside Obelion. A plan with tenants can be archived, not deleted.</p>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="flex flex-col gap-3">
         {plans.map((p) => {
           const n = count(p.id);
           const save = p.monthly ? Math.round((1 - p.yearly / (p.monthly * 12)) * 100) : 0;
           return (
-            <article key={p.id} className={cx("flex flex-col gap-4 rounded-lg border border-line p-5", p.archived && "opacity-70")}>
-              <div className="flex items-start gap-2">
-                <div className="min-w-0 flex-1">
+            <article key={p.id} className={cx("grid grid-cols-1 items-start gap-x-6 gap-y-4 rounded-lg border border-line p-5 lg:grid-cols-[240px_1fr_auto]", p.archived && "opacity-70")}>
+              {/* Name and price */}
+              <div className="flex flex-col gap-1.5 lg:border-r lg:border-line lg:pr-6">
+                <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-lg font-semibold">{p.name}</h2>
-                  <p className="text-[13px] text-muted">{p.description}</p>
+                  {p.archived ? <Tag>Archived</Tag> : p.visibility !== "Public" ? <Tag tone={p.visibility === "Legacy" ? "orange" : "gray"}>{p.visibility}</Tag> : null}
                 </div>
-                {p.archived ? <Tag>Archived</Tag> : p.visibility !== "Public" ? <Tag tone={p.visibility === "Legacy" ? "orange" : "gray"}>{p.visibility}</Tag> : null}
-              </div>
-              <div>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-[28px] font-bold tabular-nums tracking-tight">{fmtMoney(p.monthly, cur)}</span>
-                  {p.monthly > 0 && <span className="text-[13px] text-muted">/ month</span>}
+                <p className="text-[13px] leading-snug text-muted">{p.description}</p>
+                <div className="mt-1.5 flex items-baseline gap-1.5">
+                  <span className="text-2xl font-bold tabular-nums tracking-tight">{p.monthly ? fmtMoney(p.monthly, cur) : `0 ${cur}`}</span>
+                  <span className="text-[13px] text-muted">/ month</span>
                 </div>
-                <div className="text-[13px] text-muted">{p.yearly ? <>{fmtMoney(p.yearly, cur)} / year{save > 0 && <span className="text-tone-green"> · saves {save}%</span>}</> : "No yearly price"}</div>
+                <div className="text-xs text-muted">{p.yearly ? <>{fmtMoney(p.yearly, cur)} / year{save > 0 && <span className="text-tone-green"> · saves {save}%</span>}</> : p.monthly ? "No yearly price" : "Free plan"}</div>
               </div>
-              <ul className="flex flex-col gap-1.5 border-t border-line pt-3 text-[13px]">
-                {LIMIT_KEYS.map((k) => (
-                  <li key={k} className="flex justify-between gap-2"><span className="text-muted">{LIMIT_LABEL[k]}</span><span className={cx("tabular-nums", p.limits[k] === null && "text-tone-green")}>{fmtLimit(p.limits[k], k)}</span></li>
-                ))}
-              </ul>
-              <ul className="flex flex-col gap-1 border-t border-line pt-3 text-[13px]">
-                {FEATURE_KEYS.map((f) => (
-                  <li key={f} className={cx("flex items-center gap-2", !p.features[f] && "text-faint")}>{p.features[f] ? <Check size={14} className="text-tone-green" /> : <Minus size={14} />}{FEATURE_LABEL[f].label}</li>
-                ))}
-              </ul>
-              <div className="mt-auto flex items-center gap-2 border-t border-line pt-3">
-                <span className="flex-1 text-[13px] text-muted">{n} tenant{n === 1 ? "" : "s"}</span>
-                {p.archived ? (
-                  <PermButton perm="plans" size="sm" onClick={() => { actions.restorePlan(p.id); toast(`${p.name} restored as hidden`); }}><RotateCcw size={13} /> Restore</PermButton>
-                ) : (
-                  <>
-                    <PermButton perm="plans" size="sm" onClick={() => setEdit(p)}><Pencil size={13} /> Edit</PermButton>
-                    <PermButton perm="plans" size="sm" variant="ghost" onClick={() => setArchive(p)}><Archive size={13} /> Archive</PermButton>
-                  </>
-                )}
-                {n === 0 && p.archived && <PermButton perm="plans" size="sm" variant="danger" onClick={() => setDel(p)}><Trash2 size={13} /></PermButton>}
+              {/* Limits and features */}
+              <div className="flex min-w-0 flex-col gap-3">
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-4">
+                  {LIMIT_KEYS.map((k) => (
+                    <div key={k} className="min-w-0">
+                      <dt className="truncate text-xs text-muted">{LIMIT_LABEL[k]}</dt>
+                      <dd className={cx("text-sm font-medium tabular-nums", p.limits[k] === null && "text-tone-green")}>{fmtLimit(p.limits[k], k)}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <ul className="flex flex-wrap gap-1.5 border-t border-line pt-3" aria-label="Features">
+                  {FEATURE_KEYS.map((f) => (
+                    <li key={f} className={cx("inline-flex h-[22px] items-center gap-1 rounded px-2 text-xs font-medium", p.features[f] ? "bg-tone-green-bg text-tone-green" : "text-faint line-through decoration-faint/60")}>
+                      {p.features[f] ? <Check size={12} /> : <Minus size={12} />}
+                      {FEATURE_LABEL[f].label}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              {/* Tenants and actions */}
+              <div className="flex items-center gap-2 lg:flex-col lg:items-end lg:gap-3">
+                <span className="flex-1 whitespace-nowrap text-[13px] text-muted lg:flex-none">{n} tenant{n === 1 ? "" : "s"}</span>
+                <div className="flex items-center gap-1.5">
+                  {p.archived ? (
+                    <PermButton perm="plans" size="sm" onClick={() => { actions.restorePlan(p.id); toast(`${p.name} restored as hidden`); }}><RotateCcw size={13} /> Restore</PermButton>
+                  ) : (
+                    <>
+                      <PermButton perm="plans" size="sm" onClick={() => setEdit(p)} aria-label={`Edit ${p.name}`}><Pencil size={13} /> Edit</PermButton>
+                      <PermButton perm="plans" size="sm" variant="ghost" onClick={() => setArchive(p)} aria-label={`Archive ${p.name}`} title="Archive"><Archive size={13} /></PermButton>
+                    </>
+                  )}
+                  {n === 0 && p.archived && <PermButton perm="plans" size="sm" variant="danger" onClick={() => setDel(p)} aria-label={`Delete ${p.name}`}><Trash2 size={13} /></PermButton>}
+                </div>
               </div>
             </article>
           );

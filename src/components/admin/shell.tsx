@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { ChevronRight, FileClock, Gauge, Layers, LayoutGrid, LogOut, Menu as MenuIcon, Monitor, Moon, Settings, ShieldCheck, Sun, Users, X, ArrowLeftRight } from "lucide-react";
+import { ChevronRight, FileClock, Gauge, Layers, LayoutGrid, LogOut, Menu as MenuIcon, Monitor, Moon, Settings, ShieldCheck, Sun, Users, X } from "lucide-react";
 import { useAdmin } from "@/lib/admin-store";
 import { useTheme } from "@/lib/theme";
 import { IconButton, Logo, Menu, MenuItem, Tag, cx } from "../ui";
@@ -92,8 +92,6 @@ function AdminNav({ onClose }: { onClose?: () => void }) {
                 <div className="text-xs text-muted">{me.email}</div>
                 <div className="mt-1.5"><Tag tone="purple">{me.role}</Tag></div>
               </div>
-              <div className="my-1 h-px bg-line" />
-              <MenuItem icon={<ArrowLeftRight size={15} />} onClick={() => { close(); router.push("/login"); }}>Open a workspace…</MenuItem>
               <div className="my-1 h-px bg-line" />
               <div className="px-2.5 py-1 text-xs text-muted">Theme</div>
               <div className="grid grid-cols-3 gap-1 px-1.5 pb-1.5">

@@ -2,21 +2,21 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { ArrowRight, Building2, Eye, EyeOff, LifeBuoy, Lock, LogOut, ShieldCheck, Waypoints } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Lock, ShieldCheck, Waypoints } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useAdmin } from "@/lib/admin-store";
-import { Avatar, Button, Field, FieldError, Input, Logo, Select, Tag, Textarea } from "@/components/ui";
+import { Avatar, Button, Field, FieldError, Input, Logo } from "@/components/ui";
 
 function LoginForm() {
   const { state, actions } = useStore();
   const admin = useAdmin();
   const router = useRouter();
   const next = useSearchParams().get("next") || "/";
-  const [mode, setMode] = useState<"signin" | "forgot" | "sent" | "where">("signin");
-  // A platform admin who is already signed in lands on the "where to" step.
+  const [mode, setMode] = useState<"signin" | "forgot" | "sent">("signin");
+  // A platform admin who is already signed in goes straight to the admin panel.
   useEffect(() => {
-    if (admin.ready && admin.me && mode === "signin") setMode("where");
-  }, [admin.ready, admin.me, mode]);
+    if (admin.ready && admin.me) router.replace("/admin");
+  }, [admin.ready, admin.me, router]);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
@@ -39,9 +39,9 @@ function LoginForm() {
       // One sign-in for everyone: platform admins first, then workspace users.
       const a = admin.actions.signIn(creds.email, creds.password);
       if (a === null) {
+        // Platform admin account: straight to the admin panel.
         setBusy(false);
-        if (next.startsWith("/admin")) router.replace(next);
-        else setMode("where");
+        router.replace(next.startsWith("/admin") ? next : "/admin");
         return;
       }
       if (a !== "notfound") {
@@ -83,7 +83,7 @@ function LoginForm() {
           {mode === "signin" && (
             <>
               <h2 className="text-2xl font-semibold tracking-tight">Welcome back</h2>
-              <p className="mt-1.5 text-sm text-muted">Sign in to Obelion PMO. Workspace members and platform admins use the same sign-in.</p>
+              <p className="mt-1.5 text-sm text-muted">Sign in to Obelion PMO. Platform admins go to the admin panel; everyone else to their workspace.</p>
               <form onSubmit={submit} className="mt-7 flex flex-col gap-4">
                 <Field label="Work email">
                   {(id) => (
@@ -169,8 +169,6 @@ function LoginForm() {
             </>
           )}
 
-          {mode === "where" && <WhereTo onSignOut={() => { admin.actions.signOut(); setMode("signin"); setPassword(""); }} />}
-
           {mode === "forgot" && (
             <>
               <h2 className="text-2xl font-semibold tracking-tight">Reset your password</h2>
@@ -192,81 +190,6 @@ function LoginForm() {
           )}
         </div>
       </section>
-    </div>
-  );
-}
-
-/** After a platform admin signs in: go to the admin console, or open a workspace for support. */
-function WhereTo({ onSignOut }: { onSignOut: () => void }) {
-  const { actions } = useStore();
-  const admin = useAdmin();
-  const router = useRouter();
-  const me = admin.me!;
-  const canSupport = admin.can("support");
-  const tenants = admin.state.tenants.filter((t) => t.status !== "Cancelled");
-  const [tenantId, setTenantId] = useState(tenants[0]?.id ?? "");
-  const [reason, setReason] = useState("");
-  const [tried, setTried] = useState(false);
-  const minutes = admin.state.settings.supportMinutes;
-
-  const open = () => {
-    setTried(true);
-    if (!reason.trim() || !tenantId) return;
-    admin.actions.startSupport(tenantId, reason.trim());
-    // Demo: every workspace opens the sample data, signed in as its owner.
-    actions.startSession("u-rana");
-    router.replace("/");
-  };
-
-  return (
-    <div className="anim-enter">
-      <Tag tone="purple"><ShieldCheck size={12} /> {me.role}</Tag>
-      <h2 className="mt-3 text-2xl font-semibold tracking-tight">Where to, {me.name.split(" ")[0]}?</h2>
-      <p className="mt-1.5 text-sm text-muted">You&apos;re signed in as a platform admin.</p>
-
-      <button type="button" onClick={() => router.replace("/admin")} className="press group mt-6 flex w-full items-center gap-3 rounded-lg border border-line p-4 text-left hover:border-faint hover:bg-hover">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-tone-purple-bg text-tone-purple"><ShieldCheck size={18} /></span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold">Platform admin</span>
-          <span className="block text-[13px] text-muted">Tenants, plans, people, audit log and settings</span>
-        </span>
-        <ArrowRight size={16} className="text-faint group-hover:text-text" />
-      </button>
-
-      <div className="mt-3 rounded-lg border border-line p-4">
-        <div className="flex items-center gap-3">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-tone-orange-bg text-tone-orange"><LifeBuoy size={18} /></span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-semibold">Open a workspace for support</span>
-            <span className="block text-[13px] text-muted">Signed in as the workspace owner for {minutes} minutes</span>
-          </span>
-        </div>
-        {canSupport ? (
-          <div className="mt-4 flex flex-col gap-3">
-            <Field label="Workspace">
-              {(id) => (
-                <Select id={id} value={tenantId} onChange={(e) => setTenantId(e.target.value)} className="h-9">
-                  {tenants.map((t) => <option key={t.id} value={t.id}>{t.name}{t.status !== "Active" ? ` · ${t.status}` : ""}</option>)}
-                </Select>
-              )}
-            </Field>
-            <Field label="Reason" hint="Shown to the owner and kept in the audit log">
-              {(id) => (
-                <>
-                  <Textarea id={id} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Ticket #4412: report export shows a blank chart" className="min-h-[60px]" aria-invalid={tried && !reason.trim()} />
-                  <FieldError>{tried && !reason.trim() && "Add a reason so the owner knows why you opened their workspace"}</FieldError>
-                </>
-              )}
-            </Field>
-            <Button variant="secondary" onClick={open}><Building2 size={14} /> Open workspace</Button>
-            <p className="text-xs text-muted">The owner is notified. Demo: every workspace opens the sample data.</p>
-          </div>
-        ) : (
-          <p className="mt-3 text-[13px] text-muted">Your role ({me.role}) can&apos;t open workspaces. Ask a super admin or support.</p>
-        )}
-      </div>
-
-      <button type="button" onClick={onSignOut} className="mt-6 flex items-center gap-1.5 text-[13px] text-muted hover:text-text"><LogOut size={13} /> Sign out</button>
     </div>
   );
 }
