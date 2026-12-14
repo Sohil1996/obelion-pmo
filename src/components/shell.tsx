@@ -36,6 +36,8 @@ import { formatDateTime } from "@/lib/dates";
 import { byId, isTaskOverdue, needsYou } from "@/lib/selectors";
 import { Avatar, IconButton, Kbd, Logo, Menu, MenuItem, Modal, PageSkeleton, ProjectIcon, Tag, cx } from "./ui";
 import { CopilotPanel } from "./copilot-panel";
+import { AnnouncementBanner, SupportBanner } from "./admin/banners";
+import { useAdmin } from "@/lib/admin-store";
 import { ProjectWizard } from "./project-wizard";
 
 interface ShellApi {
@@ -137,7 +139,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             </aside>
           </div>
         )}
-        <div className="flex min-w-0 flex-1 flex-col">{children}</div>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <SupportBanner />
+          <AnnouncementBanner />
+          {children}
+        </div>
       </div>
       {searchOpen && <CommandPalette onClose={() => setSearchOpen(false)} onNewProject={() => setWizard(true)} onCopilot={() => setCopilot({ open: true, projectId: null })} />}
       <CopilotPanel open={copilot.open} projectId={copilot.projectId} onClose={() => setCopilot((c) => ({ ...c, open: false }))} onScope={(pid) => setCopilot({ open: true, projectId: pid })} />
@@ -174,6 +180,7 @@ function NavLink({ href, icon, children, badge, exact, collapsed, tone }: { href
 
 function Sidebar({ collapsed, onToggle, mobile }: { collapsed: boolean; onToggle: () => void; mobile?: boolean }) {
   const { state, actions } = useStore();
+  const admin = useAdmin();
   const me = useMe();
   const router = useRouter();
   const { resolved, pref, setPref } = useTheme();
@@ -318,7 +325,7 @@ function Sidebar({ collapsed, onToggle, mobile }: { collapsed: boolean; onToggle
                 ))}
               </div>
               <div className="my-1 h-px bg-line" />
-              <MenuItem icon={<LogOut size={15} />} onClick={() => { close(); actions.signOut(); router.replace("/login"); }}>Sign out</MenuItem>
+              <MenuItem icon={<LogOut size={15} />} onClick={() => { close(); const sup = admin.state.support; if (sup) { router.replace(`/admin/tenants/${sup.tenantId}`); window.setTimeout(() => { admin.actions.endSupport(); actions.signOut(); }, 80); return; } actions.signOut(); router.replace("/login"); }}>{admin.state.support ? "End support access" : "Sign out"}</MenuItem>
             </>
           )}
         </Menu>
@@ -572,7 +579,7 @@ function CommandPalette({ onClose, onNewProject, onCopilot }: { onClose: () => v
 
 /* ── Toasts ──────────────────────────────────── */
 
-function Toasts() {
+export function Toasts() {
   const { toasts, dismissToast } = useStore();
   return (
     <div aria-live="polite" className="pointer-events-none fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 flex-col items-center gap-2">
@@ -627,7 +634,7 @@ function ShortcutsSheet({ open, onClose }: { open: boolean; onClose: () => void 
 }
 
 /** Header theme switch: cycles light → dark → match system. */
-function ThemeButton() {
+export function ThemeButton() {
   const { pref, resolved, setPref } = useTheme();
   const next = pref === "light" ? "dark" : pref === "dark" ? "system" : "light";
   const label = pref === "system" ? `Theme: matching system (${resolved})` : `Theme: ${pref}`;

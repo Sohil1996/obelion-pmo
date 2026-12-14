@@ -1,0 +1,384 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { AdminRole, AdminState, ApiScope, AuditEntry, FeatureKey, Limits, LimitKey, MemberRole, MemberStatus, Plan, PlatformSettings, Tenant, TenantStatus } from "./admin-types";
+import { FEATURE_KEYS, LIMIT_KEYS, LIMIT_LABEL } from "./admin-types";
+import { ADMIN_SEED_VERSION, createAdminSeed } from "./admin-seed";
+import { toISO, todayISO } from "./dates";
+import { uid } from "./store";
+
+const KEY = "obelion-pmo:admin";
+const SESSION = "obelion-pmo:admin-session";
+
+/* ── Pure helpers ─────────────────────────────── */
+
+export function planOf(s: AdminState, t: Tenant): Plan {
+  return s.plans.find((p) => p.id === t.planId) ?? s.plans[0]!;
+}
+/** Plan limits with per-tenant overrides applied. null = unlimited. */
+export function limitsOf(s: AdminState, t: Tenant): Limits {
+  const base = planOf(s, t).limits;
+  const out = { ...base };
+  LIMIT_KEYS.forEach((k) => {
+    if (k in t.limitOverrides) out[k] = t.limitOverrides[k] ?? null;
+  });
+  return out;
+}
+export function featuresOf(s: AdminState, t: Tenant): Record<FeatureKey, boolean> {
+  const base = planOf(s, t).features;
+  const out = { ...base };
+  FEATURE_KEYS.forEach((k) => {
+    if (t.featureOverrides[k] !== undefined) out[k] = t.featureOverrides[k]!;
+  });
+  return out;
+}
+/** Share of a limit used (0–1+), or null when unlimited. */
+export function usePct(used: number, limit: number | null): number | null {
+  if (limit === null) return null;
+  if (limit === 0) return used > 0 ? 1 : 0;
+  return used / limit;
+}
+/** The tightest limit for a tenant: what to show in lists. */
+export function tightest(s: AdminState, t: Tenant): { key: LimitKey; pct: number } | null {
+  const lim = limitsOf(s, t);
+  let best: { key: LimitKey; pct: number } | null = null;
+  LIMIT_KEYS.forEach((k) => {
+    const p = usePct(t.usage[k], lim[k]);
+    if (p !== null && (!best || p > best.pct)) best = { key: k, pct: p };
+  });
+  return best;
+}
+export function monthlyValue(s: AdminState, t: Tenant): number {
+  if (t.status !== "Active") return 0;
+  const p = planOf(s, t);
+  return t.cycle === "Yearly" ? p.yearly / 12 : p.monthly;
+}
+export function fmtLimit(v: number | null, key?: LimitKey): string {
+  if (v === null) return "Unlimited";
+  if (key === "storageGb") return `${v} GB`;
+  return v.toLocaleString("en-US");
+}
+export function fmtMoney(v: number, currency: string): string {
+  if (v === 0) return "Free";
+  return `${v.toLocaleString("en-US", { maximumFractionDigits: 0 })} ${currency}`;
+}
+export function addDays(n: number, from = todayISO()): string {
+  const d = new Date(from + "T00:00:00");
+  d.setDate(d.getDate() + n);
+  return toISO(d);
+}
+export function slugify(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 24);
+}
+
+/* ── Permissions ──────────────────────────────── */
+
+export type AdminPerm = "tenants" | "billing" | "plans" | "support" | "users" | "admins" | "settings";
+const PERMS: Record<AdminRole, AdminPerm[]> = {
+  "Super admin": ["tenants", "billing", "plans", "support", "users", "admins", "settings"],
+  Support: ["support", "users"],
+  Billing: ["billing", "plans"],
+};
+export const ROLE_SUMMARY: Record<AdminRole, string> = {
+  "Super admin": "Everything: tenants, plans, people, settings and support access.",
+  Support: "Reads everything. Can open a workspace for support, reset passwords and unlock users.",
+  Billing: "Reads everything. Can edit plans, change a tenant's plan, limits and billing details.",
+};
+export const NO_PERM: Record<AdminPerm, string> = {
+  tenants: "Only a super admin can change tenants.",
+  billing: "Only billing or a super admin can change plans and billing.",
+  plans: "Only billing or a super admin can edit plans.",
+  support: "Only support or a super admin can open a workspace.",
+  users: "Only support or a super admin can manage users.",
+  admins: "Only a super admin can manage platform admins.",
+  settings: "Only a super admin can change platform settings.",
+};
+
+/* ── Store ────────────────────────────────────── */
+
+function useAdminStoreImpl() {
+  const [state, setState] = useState<AdminState>(createAdminSeed);
+  const [ready, setReady] = useState(false);
+  const [adminId, setAdminId] = useState<string | null>(null);
+  const ref = useRef(state);
+  ref.current = state;
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) {
+        const saved = JSON.parse(raw) as AdminState;
+        if (saved.version === ADMIN_SEED_VERSION) setState(saved);
+      }
+      setAdminId(localStorage.getItem(SESSION));
+    } catch {
+      /* storage unavailable */
+    }
+    setReady(true);
+  }, []);
+  useEffect(() => {
+    if (!ready) return;
+    try {
+      localStorage.setItem(KEY, JSON.stringify(state));
+    } catch {
+      /* ignore */
+    }
+  }, [state, ready]);
+
+  const me = state.admins.find((a) => a.id === adminId) ?? null;
+  const can = useCallback((p: AdminPerm) => !!me && PERMS[me.role].includes(p), [me]);
+
+  const adminIdRef = useRef(adminId);
+  adminIdRef.current = adminId;
+  const log = useCallback(
+    (st: AdminState, e: Omit<AuditEntry, "id" | "at" | "actorId">): AdminState => ({
+      ...st,
+      audit: [{ id: uid("au"), at: new Date().toISOString(), actorId: adminIdRef.current ?? "system", ...e }, ...st.audit].slice(0, 500),
+    }),
+    [],
+  );
+
+  const mutate = useCallback((fn: (s: AdminState) => AdminState) => setState((s) => fn(s)), []);
+  const tname = (id: string) => ref.current.tenants.find((t) => t.id === id)?.name ?? "";
+  const patchTenant = (st: AdminState, id: string, p: Partial<Tenant>): AdminState => ({ ...st, tenants: st.tenants.map((t) => (t.id === id ? { ...t, ...p } : t)) });
+
+  const actions = useMemo(
+    () => ({
+      /* Session */
+      signIn(email: string, password: string): "notfound" | string | null {
+        const a = ref.current.admins.find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
+        if (!a) return "notfound";
+        if (a.status === "Deactivated") return "This admin account is deactivated.";
+        if (a.password !== password) return "That password doesn't match. Try again.";
+        try {
+          localStorage.setItem(SESSION, a.id);
+        } catch {
+          /* ignore */
+        }
+        setAdminId(a.id);
+        mutate((st) => ({ ...st, admins: st.admins.map((x) => (x.id === a.id ? { ...x, lastActiveAt: todayISO(), status: "Active" } : x)) }));
+        return null;
+      },
+      signOut() {
+        try {
+          localStorage.removeItem(SESSION);
+        } catch {
+          /* ignore */
+        }
+        setAdminId(null);
+        mutate((st) => ({ ...st, support: null }));
+      },
+
+      /* Tenants */
+      createTenant(f: { name: string; slug: string; ownerName: string; ownerEmail: string; planId: string; trial: boolean; cycle: "Monthly" | "Yearly"; billingRef: string }): string {
+        const id = uid("t");
+        const st0 = ref.current;
+        const trialDays = st0.settings.trialDays;
+        mutate((st) => {
+          const t: Tenant = {
+            id,
+            name: f.name,
+            slug: f.slug,
+            status: f.trial ? "Trial" : "Active",
+            planId: f.planId,
+            cycle: f.cycle,
+            renewalDate: f.trial ? null : addDays(f.cycle === "Yearly" ? 365 : 30),
+            trialEndsAt: f.trial ? addDays(trialDays) : null,
+            billingRef: f.billingRef,
+            billingNotes: "",
+            createdAt: todayISO(),
+            lastActiveAt: todayISO(),
+            usage: { users: 1, projects: 0, clients: 0, releases: 0, backlogItems: 0, aiCalls: 0, storageGb: 0, portals: 0 },
+            limitOverrides: {},
+            featureOverrides: {},
+            branding: { appName: f.name, color: "#00463c", hidePoweredBy: false, logo: null },
+            integrations: { githubOrg: null, aiProvider: "Platform default", aiModel: "Platform default", emailFrom: "Platform default" },
+          };
+          const plan = st.plans.find((p) => p.id === f.planId)?.name ?? "";
+          return log(
+            { ...st, tenants: [t, ...st.tenants], users: [...st.users, { id: uid("tu"), tenantId: id, name: f.ownerName, email: f.ownerEmail, role: "Owner", status: "Invited", lastActiveAt: null }] },
+            { tenantId: id, action: "Created tenant", detail: `${f.name} on ${plan}${f.trial ? ` (trial, ${trialDays} days)` : ""}. Invite sent to ${f.ownerEmail}` },
+          );
+        });
+        return id;
+      },
+      setTenantStatus(id: string, status: TenantStatus, reason: string) {
+        mutate((st) => {
+          const t = st.tenants.find((x) => x.id === id)!;
+          const verb = status === "Suspended" ? "Suspended tenant" : status === "Cancelled" ? "Cancelled tenant" : "Reactivated tenant";
+          return log(patchTenant(st, id, { status, statusReason: reason || undefined, trialEndsAt: status === "Active" ? null : t.trialEndsAt, renewalDate: status === "Active" && !t.renewalDate ? addDays(t.cycle === "Yearly" ? 365 : 30) : t.renewalDate }), { tenantId: id, action: verb, detail: t.name, before: t.status, after: status, reason });
+        });
+      },
+      updateTenant(id: string, p: Partial<Tenant>, entry: { action: string; detail: string; before?: string; after?: string; reason?: string }) {
+        mutate((st) => log(patchTenant(st, id, p), { tenantId: id, ...entry }));
+      },
+      changePlan(id: string, planId: string, reason: string) {
+        mutate((st) => {
+          const t = st.tenants.find((x) => x.id === id)!;
+          const from = st.plans.find((p) => p.id === t.planId)?.name;
+          const to = st.plans.find((p) => p.id === planId)?.name;
+          return log(patchTenant(st, id, { planId }), { tenantId: id, action: "Changed plan", detail: t.name, before: from, after: to, reason });
+        });
+      },
+      setLimitOverride(id: string, key: LimitKey, value: number | null | undefined) {
+        mutate((st) => {
+          const t = st.tenants.find((x) => x.id === id)!;
+          const before = key in t.limitOverrides ? fmtLimit(t.limitOverrides[key] ?? null, key) : "Plan limit";
+          const lo = { ...t.limitOverrides };
+          if (value === undefined) delete lo[key];
+          else lo[key] = value;
+          return log(patchTenant(st, id, { limitOverrides: lo }), { tenantId: id, action: "Changed limit", detail: LIMIT_LABEL[key], before, after: value === undefined ? "Plan limit" : fmtLimit(value, key) });
+        });
+      },
+      setFeatureOverride(id: string, key: FeatureKey, value: boolean | undefined) {
+        mutate((st) => {
+          const t = st.tenants.find((x) => x.id === id)!;
+          const fo = { ...t.featureOverrides };
+          if (value === undefined) delete fo[key];
+          else fo[key] = value;
+          return log(patchTenant(st, id, { featureOverrides: fo }), { tenantId: id, action: value === undefined ? "Reset feature" : value ? "Turned on feature" : "Turned off feature", detail: key });
+        });
+      },
+      exportTenant(id: string) {
+        mutate((st) => log(st, { tenantId: id, action: "Exported data", detail: `${tname(id)}: full export requested` }));
+      },
+      deleteTenant(id: string) {
+        const name = tname(id);
+        mutate((st) => log({ ...st, tenants: st.tenants.filter((t) => t.id !== id), users: st.users.filter((u) => u.tenantId !== id), apiKeys: st.apiKeys.filter((k) => k.tenantId !== id) }, { tenantId: null, action: "Deleted tenant", detail: `${name} and all its data` }));
+      },
+
+      /* Members */
+      inviteMember(tenantId: string, name: string, email: string, role: MemberRole) {
+        mutate((st) => log({ ...st, users: [...st.users, { id: uid("tu"), tenantId, name, email, role, status: "Invited", lastActiveAt: null }], tenants: st.tenants.map((t) => (t.id === tenantId ? { ...t, usage: { ...t.usage, users: t.usage.users + 1 } } : t)) }, { tenantId, action: "Invited member", detail: `${name} (${email}) as ${role}` }));
+      },
+      setMemberRole(id: string, role: MemberRole) {
+        mutate((st) => {
+          const u = st.users.find((x) => x.id === id)!;
+          return log({ ...st, users: st.users.map((x) => (x.id === id ? { ...x, role } : x)) }, { tenantId: u.tenantId, action: "Changed member role", detail: u.name, before: u.role, after: role });
+        });
+      },
+      setMemberStatus(id: string, status: MemberStatus, reason?: string) {
+        mutate((st) => {
+          const u = st.users.find((x) => x.id === id)!;
+          const verb = status === "Locked" ? "Locked user" : status === "Deactivated" ? "Deactivated user" : "Unlocked user";
+          return log({ ...st, users: st.users.map((x) => (x.id === id ? { ...x, status } : x)) }, { tenantId: u.tenantId, action: verb, detail: `${u.name} (${u.email})`, before: u.status, after: status, reason });
+        });
+      },
+      resetPassword(id: string) {
+        mutate((st) => {
+          const u = st.users.find((x) => x.id === id)!;
+          return log(st, { tenantId: u.tenantId, action: "Sent password reset", detail: `${u.name} (${u.email})` });
+        });
+      },
+      resendInvite(id: string) {
+        mutate((st) => {
+          const u = st.users.find((x) => x.id === id)!;
+          return log(st, { tenantId: u.tenantId, action: "Resent invite", detail: `${u.name} (${u.email})` });
+        });
+      },
+      transferOwnership(tenantId: string, toId: string) {
+        mutate((st) => {
+          const from = st.users.find((u) => u.tenantId === tenantId && u.role === "Owner");
+          const to = st.users.find((u) => u.id === toId)!;
+          return log({ ...st, users: st.users.map((u) => (u.id === toId ? { ...u, role: "Owner" } : from && u.id === from.id ? { ...u, role: "Admin" } : u)) }, { tenantId, action: "Transferred ownership", detail: tname(tenantId), before: from?.name, after: to.name });
+        });
+      },
+
+      /* API keys */
+      createKey(tenantId: string, name: string, scopes: ApiScope[], expiresDays: number | null): string {
+        const raw = "obk_live_" + Array.from({ length: 32 }, () => "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 57)]).join("");
+        mutate((st) => log({ ...st, apiKeys: [{ id: uid("k"), tenantId, name, prefix: raw.slice(0, 13), scopes, createdBy: adminIdRef.current ?? "", createdAt: todayISO(), expiresAt: expiresDays ? addDays(expiresDays) : null, lastUsedAt: null, revokedAt: null }, ...st.apiKeys] }, { tenantId, action: "Created API key", detail: `${name} (${scopes.join(", ")})` }));
+        return raw;
+      },
+      revokeKey(id: string) {
+        mutate((st) => {
+          const k = st.apiKeys.find((x) => x.id === id)!;
+          return log({ ...st, apiKeys: st.apiKeys.map((x) => (x.id === id ? { ...x, revokedAt: new Date().toISOString() } : x)) }, { tenantId: k.tenantId, action: "Revoked API key", detail: `${k.name} (${k.prefix}…)` });
+        });
+      },
+
+      /* Plans */
+      savePlan(p: Plan, reason?: string) {
+        mutate((st) => {
+          const old = st.plans.find((x) => x.id === p.id);
+          const plans = old ? st.plans.map((x) => (x.id === p.id ? p : x)) : [...st.plans, p];
+          const price = (x: Plan) => `${x.monthly} / ${x.yearly} ${st.settings.currency}`;
+          return log({ ...st, plans }, old ? { tenantId: null, action: "Edited plan", detail: p.name, before: price(old) !== price(p) ? price(old) : undefined, after: price(old) !== price(p) ? price(p) : undefined, reason } : { tenantId: null, action: "Created plan", detail: `${p.name} at ${price(p)}` });
+        });
+      },
+      archivePlan(id: string, moveTo: string | null) {
+        mutate((st) => {
+          const p = st.plans.find((x) => x.id === id)!;
+          const moving = st.tenants.filter((t) => t.planId === id && t.status !== "Cancelled");
+          const to = st.plans.find((x) => x.id === moveTo);
+          return log(
+            { ...st, plans: st.plans.map((x) => (x.id === id ? { ...x, archived: true, visibility: "Legacy" } : x)), tenants: moveTo ? st.tenants.map((t) => (t.planId === id && t.status !== "Cancelled" ? { ...t, planId: moveTo } : t)) : st.tenants },
+            { tenantId: null, action: "Archived plan", detail: p.name + (to && moving.length ? `; moved ${moving.length} tenant${moving.length === 1 ? "" : "s"} to ${to.name}` : "") },
+          );
+        });
+      },
+      restorePlan(id: string) {
+        mutate((st) => log({ ...st, plans: st.plans.map((x) => (x.id === id ? { ...x, archived: false, visibility: "Hidden" } : x)) }, { tenantId: null, action: "Restored plan", detail: st.plans.find((x) => x.id === id)!.name }));
+      },
+      deletePlan(id: string) {
+        mutate((st) => log({ ...st, plans: st.plans.filter((x) => x.id !== id) }, { tenantId: null, action: "Deleted plan", detail: st.plans.find((x) => x.id === id)!.name }));
+      },
+
+      /* Platform admins */
+      inviteAdmin(name: string, email: string, role: AdminRole) {
+        mutate((st) => log({ ...st, admins: [...st.admins, { id: uid("a"), name, email, password: "demo1234", role, status: "Invited", lastActiveAt: null }] }, { tenantId: null, action: "Invited platform admin", detail: `${name} (${email}) as ${role}` }));
+      },
+      setAdminRole(id: string, role: AdminRole) {
+        mutate((st) => {
+          const a = st.admins.find((x) => x.id === id)!;
+          return log({ ...st, admins: st.admins.map((x) => (x.id === id ? { ...x, role } : x)) }, { tenantId: null, action: "Changed admin role", detail: a.name, before: a.role, after: role });
+        });
+      },
+      removeAdmin(id: string) {
+        mutate((st) => {
+          const a = st.admins.find((x) => x.id === id)!;
+          return log({ ...st, admins: st.admins.filter((x) => x.id !== id) }, { tenantId: null, action: "Removed platform admin", detail: `${a.name} (${a.role})` });
+        });
+      },
+
+      /* Settings */
+      updateSettings(p: Partial<PlatformSettings>, label: string, before?: string, after?: string) {
+        mutate((st) => log({ ...st, settings: { ...st.settings, ...p } }, { tenantId: null, action: "Changed platform setting", detail: label, before, after }));
+      },
+
+      /* Support access */
+      startSupport(tenantId: string, reason: string) {
+        mutate((st) => {
+          const now = new Date();
+          const exp = new Date(now.getTime() + st.settings.supportMinutes * 60000);
+          return log({ ...st, support: { adminId: adminIdRef.current!, tenantId, reason, startedAt: now.toISOString(), expiresAt: exp.toISOString() } }, { tenantId, action: "Support access", detail: `Opened ${tname(tenantId)} for ${st.settings.supportMinutes} minutes; owner notified`, reason });
+        });
+      },
+      endSupport(expired = false) {
+        mutate((st) => (st.support ? log({ ...st, support: null }, { tenantId: st.support.tenantId, action: expired ? "Support access expired" : "Ended support access", detail: tname(st.support.tenantId) }) : st));
+      },
+      resetDemo() {
+        setState(createAdminSeed());
+      },
+    }),
+    [log, mutate],
+  );
+
+  return { state, ready, adminId, me, can, actions };
+}
+
+type AdminCtx = ReturnType<typeof useAdminStoreImpl>;
+const Ctx = createContext<AdminCtx | null>(null);
+export function AdminProvider({ children }: { children: ReactNode }) {
+  const v = useAdminStoreImpl();
+  return <Ctx.Provider value={v}>{children}</Ctx.Provider>;
+}
+export function useAdmin() {
+  const v = useContext(Ctx);
+  if (!v) throw new Error("useAdmin outside AdminProvider");
+  return v;
+}

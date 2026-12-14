@@ -3,6 +3,8 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { StoreProvider, useStore } from "@/lib/store";
+import { AdminProvider, useAdmin } from "@/lib/admin-store";
+import { AdminShell } from "@/components/admin/shell";
 import { ThemeProvider } from "@/lib/theme";
 import { AppShell } from "@/components/shell";
 import { ScrollReveal } from "@/components/scroll-reveal";
@@ -30,19 +32,28 @@ function Loading() {
  * not signed in is sent to the login page.
  */
 function Gate({ children }: { children: ReactNode }) {
-  const { ready, session } = useStore();
+  const { ready: storeReady, session } = useStore();
+  const admin = useAdmin();
+  const ready = storeReady && admin.ready;
   const pathname = usePathname();
   const router = useRouter();
   const isPublic = PUBLIC.includes(pathname);
   const isPortal = pathname === "/portal" || pathname.startsWith("/portal/");
+  const isAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
 
   useEffect(() => {
     if (!ready || isPortal) return;
+    if (isAdmin) {
+      // The platform admin console needs a platform admin session.
+      if (!admin.me) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+      return;
+    }
     if (!session && !isPublic) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     if (session && isPublic) router.replace("/");
-  }, [ready, session, isPublic, isPortal, pathname, router]);
+  }, [ready, session, admin.me, isPublic, isPortal, isAdmin, pathname, router]);
 
   if (!ready) return <Loading />;
+  if (isAdmin) return admin.me ? <AdminShell>{children}</AdminShell> : <Loading />;
   // The client portal has its own sign-in and no staff chrome.
   if (isPortal) return <>{children}</>;
   if (isPublic) return session ? <Loading /> : <>{children}</>;
@@ -54,8 +65,10 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <ThemeProvider>
       <StoreProvider>
-        <ScrollReveal />
-        <Gate>{children}</Gate>
+        <AdminProvider>
+          <ScrollReveal />
+          <Gate>{children}</Gate>
+        </AdminProvider>
       </StoreProvider>
     </ThemeProvider>
   );

@@ -117,6 +117,16 @@ function useAppStore() {
         setState((st) => ({ ...st, currentUserId: u.id }));
         return null;
       },
+      /** Start a workspace session without a password: used by platform support access. */
+      startSession(userId: string) {
+        try {
+          localStorage.setItem(SESSION_KEY, userId);
+        } catch {
+          /* ignore */
+        }
+        setSession(userId);
+        setState((st) => ({ ...st, currentUserId: userId }));
+      },
       signOut() {
         try {
           localStorage.removeItem(SESSION_KEY);
