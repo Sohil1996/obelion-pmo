@@ -205,7 +205,7 @@ export function PortfolioEditor({ initial, onClose, ownerOnly }: { initial: Draf
               <p className="text-xs text-muted">Leave empty to use the workspace value. Overrides apply to this portfolio&apos;s next reports, never to sent ones.</p>
             </>
           ) : (
-            <p className="text-[13px] text-muted">Portfolio overrides are switched off in Definitions.</p>
+            <p className="text-[13px] text-muted">Portfolio overrides are switched off in Rules.</p>
           )}
         </div>
         <FieldError>{err}</FieldError>

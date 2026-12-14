@@ -11,7 +11,7 @@ import { AudienceTag } from "@/components/reports/common";
 import { SentReportView, useSentData } from "@/components/reports/sent-view";
 import { exportCsv } from "@/components/reports/export";
 import { hiddenFor } from "@/lib/reporting";
-import { formatDateTime } from "@/lib/dates";
+import { formatDate, formatDateTime } from "@/lib/dates";
 
 export default function SentReportPage() {
   const { id } = useParams<{ id: string }>();
@@ -21,8 +21,8 @@ export default function SentReportPage() {
   const d = useSentData(r);
   if (!r) {
     return (
-      <Page crumbs={[{ label: "Reports", href: "/reports" }, { label: "Sent", href: "/reports/sent" }, { label: "Not found" }]}>
-        <EmptyState title="This sent report doesn't exist" action={<Link href="/reports/sent"><Button variant="secondary">All sent reports</Button></Link>} />
+      <Page crumbs={[{ label: "Reports", href: "/reports" }, { label: "Not found" }]}>
+        <EmptyState title="This sent report doesn't exist" action={<Link href="/reports"><Button variant="secondary">Back to reports</Button></Link>} />
       </Page>
     );
   }
@@ -31,12 +31,12 @@ export default function SentReportPage() {
   const who = r.sentBy === "schedule" ? "a schedule" : state.users.find((u) => u.id === r.sentBy)?.name;
   const names = r.recipients.map((x) => (x.kind === "user" ? state.users.find((u) => u.id === x.id)?.name ?? x.id : x.id));
   return (
-    <Page crumbs={[{ label: "Reports", href: "/reports" }, { label: "Sent", href: "/reports/sent" }, { label: `#${r.number}` }]} width="wide">
+    <Page crumbs={[{ label: "Reports", href: "/reports" }, ...(r.frozen ? [{ label: r.templateName, href: `/reports/view?t=${r.templateId}&scope=${r.scope.kind}:${r.scope.id}` }] : []), { label: `Sent ${formatDate(r.sentAt.slice(0, 10))}` }]} width="wide">
       <div data-print-hide className="flex flex-col gap-3">
         <div className="flex flex-wrap items-start gap-3">
           <div className="min-w-0 flex-1">
             <h1 className="text-[26px] font-bold leading-tight tracking-[-0.02em]">
-              #{r.number} {r.templateName}
+              {r.frozen ? r.templateName : r.narrative}
             </h1>
             <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[13px] text-muted">
               <Lock size={12} /> Sent {formatDateTime(r.sentAt)} by {who} {r.sentBy === "schedule" && <CalendarClock size={12} />} · <AudienceTag a={r.audience} /> · {r.scopeLabel}
@@ -49,7 +49,7 @@ export default function SentReportPage() {
                 align="right"
                 trigger={({ toggle }) => (
                   <Button variant="secondary" onClick={toggle}>
-                    <Download size={14} /> Export <ChevronDown size={13} />
+                    <Download size={14} /> Download <ChevronDown size={13} />
                   </Button>
                 )}
               >
@@ -58,7 +58,7 @@ export default function SentReportPage() {
                     <MenuItem icon={<FileText size={14} />} onClick={() => (close(), setTimeout(() => window.print(), 50))}>
                       PDF
                     </MenuItem>
-                    <MenuItem icon={<FileSpreadsheet size={14} />} hint="CSV" onClick={() => (close(), exportCsv(`${r.templateName} - ${r.scopeLabel} - ${r.period.to} (sent)`, d, hiddenFor(state.reportSettings, r.audience)), toast("Exported for Excel"))}>
+                    <MenuItem icon={<FileSpreadsheet size={14} />} onClick={() => (close(), exportCsv(`${r.templateName} - ${r.scopeLabel} - ${r.period.to} (sent)`, d, hiddenFor(state.reportSettings, r.audience)), toast("Exported for Excel"))}>
                       Excel
                     </MenuItem>
                   </>

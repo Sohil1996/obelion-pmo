@@ -138,7 +138,7 @@ export function ScheduleDialog({ open, onClose, t, scope, audience, personal, ex
   const [cadence, setCadence] = useState<Schedule["cadence"]>(existing?.cadence ?? (t.defaultPeriod.includes("Month") || t.defaultPeriod === "thisQuarter" ? "monthly" : "weekly"));
   const [day, setDay] = useState(existing?.day ?? thr.sendDay);
   const [time, setTime] = useState(existing?.time ?? thr.sendTime);
-  const [aud, setAud] = useState<Audience>(existing?.audience ?? audience);
+  const aud: Audience = existing?.audience ?? audience;
   const [rcpt, setRcpt] = useState<Recipient[]>(existing?.recipients ?? [{ kind: "user", id: me }]);
   const [msg, setMsg] = useState(existing?.message ?? "");
   const [err, setErr] = useState("");
@@ -166,7 +166,7 @@ export function ScheduleDialog({ open, onClose, t, scope, audience, personal, ex
       }
     >
       <p className="text-[13px] text-muted">
-        {scopeLabel(state, scope)} · {preview}. {cadence === "monthly" ? "Covers the previous month." : "Covers the previous week."} Each run is saved to the archive as a locked copy.
+        {scopeLabel(state, scope)} · {preview}. {cadence === "monthly" ? "Covers the previous month." : "Covers the previous week."} Every copy is kept in the report's History.
       </p>
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label="How often">
@@ -201,20 +201,8 @@ export function ScheduleDialog({ open, onClose, t, scope, audience, personal, ex
       </div>
       {!isPersonal && (
         <>
-          <Field label="Audience" hint="Decides what the report shows. Client reports never include internal risks, people or costs.">
-            {(id) => (
-              <Select id={id} value={aud} onChange={(e) => setAud(e.target.value as Audience)}>
-                {t.audiences.concat(AUDIENCES.filter((a) => !t.audiences.includes(a))).map((a) => (
-                  <option key={a} value={a}>
-                    {a}
-                    {t.audiences.includes(a) ? "" : " (not designed for this audience)"}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
           <div className="flex flex-col gap-1.5">
-            <span className="text-[13px] font-medium">Recipients</span>
+            <span className="text-[13px] font-medium">Send to</span>
             <RecipientPicker value={rcpt} onChange={(v) => (setRcpt(v), setErr(""))} audience={aud} />
             {err && <p className="text-xs text-tone-red">{err}</p>}
           </div>
@@ -244,3 +232,5 @@ export function AudienceTag({ a, className }: { a: Audience; className?: string 
   const tone: Record<Audience, string> = { Executive: "bg-tone-purple-bg text-tone-purple", PMO: "bg-tone-blue-bg text-tone-blue", Team: "bg-tone-green-bg text-tone-green", Client: "bg-tone-orange-bg text-tone-orange" };
   return <span className={cx("inline-flex h-5 items-center rounded px-1.5 text-[11px] font-medium", tone[a], className)}>{a}</span>;
 }
+
+export const AUD_LABEL: Record<Audience, string> = { Executive: "For leadership", PMO: "For the PMO", Team: "For delivery teams", Client: "For clients" };

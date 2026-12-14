@@ -434,7 +434,8 @@ function Notifications() {
   const needs = needsYou(state, me.id);
   const others = state.activity.filter((a) => a.actorId !== me.id).slice(0, 8);
   const rep = useReporting();
-  const alerts = useMemo(() => alertsOf(rep.ctx(), { projectRed: state.reportSettings.alerts.projectRed && rep.prefs.alerts.projectRed, gateWaiting: state.reportSettings.alerts.gateWaiting && rep.prefs.alerts.gateWaiting }), [rep, state.reportSettings.alerts]);
+  const alertsFor = rep.mine.some((t) => (t.replaces ?? t.id) === "sys-exceptions");
+  const alerts = useMemo(() => (alertsFor ? alertsOf(rep.ctx(), state.reportSettings.alerts) : []), [rep, alertsFor, state.reportSettings.alerts]);
   const unread = others.filter((a) => !state.readNotificationsAt || a.at > state.readNotificationsAt).length + needs.filter((n) => n.kind === "Approval").length + alerts.length;
 
   return (
@@ -461,7 +462,7 @@ function Notifications() {
                 <Tag tone={a.kind === "projectRed" ? "red" : "orange"} className="mt-0.5">Alert</Tag>
                 <span className="min-w-0 flex-1 text-[13px]">
                   <span className="block font-medium">{a.text}</span>
-                  <span className="block text-muted">{a.kind === "projectRed" ? "Health threshold" : "Gate waiting threshold"} · manage in My schedules</span>
+                  <span className="block text-muted">{a.kind === "projectRed" ? "Project health" : "Gate waiting too long"}</span>
                 </span>
               </button>
             ))}

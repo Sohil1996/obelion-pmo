@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { useStore } from "./store";
 import { useAdmin } from "./admin-store";
 import { SYSTEM_TEMPLATES, WIDGETS } from "./report-catalog";
-import { canDo, effectiveThresholds, liveCtx, SYSTEM_THRESHOLDS } from "./reporting";
+import { canDo, effectiveThresholds, isOff, liveCtx, rolesFor, SYSTEM_THRESHOLDS } from "./reporting";
 import { prefsOf, templatesOf } from "./report-actions";
 import type { ReportAction, ReportTemplate, ScopeRef } from "./report-types";
 
@@ -35,7 +35,14 @@ export function useReporting() {
     const thresholdsFor = (scope?: ScopeRef) => effectiveThresholds(systemThresholds, state.reportSettings, scope?.kind === "portfolio" ? state.portfolios.find((p) => p.id === scope.id) : null);
     const ctx = (scope?: ScopeRef) => liveCtx(state, state.reportSnapshots, state.sentReports, thresholdsFor(scope));
     const prefs = prefsOf(state, state.currentUserId);
+    /** Reports this person can get: published, in the plan, switched on, and granted to their role. */
+    const canGet = (t: ReportTemplate) => t.status === "published" && !locked(t) && !isOff(state.reportSettings, t) && rolesFor(state.reportSettings, t).includes(role);
+    const order = (t: ReportTemplate) => {
+      const i = systemTemplates.findIndex((x) => x.id === (t.replaces ?? t.id));
+      return i < 0 ? 99 : i;
+    };
+    const mine = templates.filter(canGet).sort((a, b) => order(a) - order(b));
     const pdf = platform?.defaults.pdf;
-    return { system, systemTemplates, systemThresholds, included, released, templates, locked, can, role, thresholdsFor, ctx, prefs, planName: plan?.name ?? "", aiOn: admin.state.settings.aiEnabled && state.integrations.ai.connected, pdf };
+    return { canGet, mine, system, systemTemplates, systemThresholds, included, released, templates, locked, can, role, thresholdsFor, ctx, prefs, planName: plan?.name ?? "", aiOn: admin.state.settings.aiEnabled && state.integrations.ai.connected, pdf };
   }, [state, platform, tenant, plan, admin.state.settings.aiEnabled]);
 }

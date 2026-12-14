@@ -3,7 +3,7 @@ import { toISO, todayISO } from "./dates";
 import { SYSTEM_TEMPLATES, WIDGETS } from "./report-catalog";
 import { SYSTEM_THRESHOLDS } from "./reporting";
 
-export const ADMIN_SEED_VERSION = 2;
+export const ADMIN_SEED_VERSION = 3;
 
 /** Dates relative to today so trials, renewals and "last active" stay meaningful. */
 const day = (n: number) => {
@@ -41,7 +41,7 @@ const tenants: Tenant[] = [
 ];
 
 const names: Record<string, [string, string, TenantUser["role"]][]> = {
-  "t-opex": [["Rana Khalil", "rana@opex.com.sa", "Owner"], ["Ahmed Saad", "saad@obelion.ai", "Admin"], ["Fatima Al-Zahra", "fatima@opex.com.sa", "Member"], ["Kareem Mansour", "kareem@opex.com.sa", "Member"], ["Lina Saeed", "lina@opex.com.sa", "Member"]],
+  "t-opex": [["Rana Khalil", "rana@opex.com.sa", "Owner"], ["Ahmed Saad", "ahmed@opex.com.sa", "Admin"], ["Fatima Al-Zahra", "fatima@opex.com.sa", "Member"], ["Kareem Mansour", "kareem@opex.com.sa", "Member"], ["Lina Saeed", "lina@opex.com.sa", "Member"]],
   "t-ghn": [["Dr. Hala Mostafa", "hala.mostafa@ghn.sa", "Owner"], ["Yousef Amin", "y.amin@ghn.sa", "Admin"], ["Reem Basil", "r.basil@ghn.sa", "Member"], ["Tariq Nasser", "t.nasser@ghn.sa", "Member"]],
   "t-riyadh": [["Eng. Faisal Al-Otaibi", "f.otaibi@rm.gov.sa", "Owner"], ["Maha Al-Qahtani", "m.qahtani@rm.gov.sa", "Admin"], ["Saad Al-Dossari", "s.dossari@rm.gov.sa", "Member"]],
   "t-nahdi": [["Khalid Nahdi", "khalid@nahdi-log.com", "Owner"], ["Sara Ibrahim", "sara@nahdi-log.com", "Admin"], ["Hassan Ali", "hassan@nahdi-log.com", "Member"]],

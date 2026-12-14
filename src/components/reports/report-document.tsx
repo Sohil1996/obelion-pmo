@@ -86,7 +86,7 @@ export function ReportDocument({
             {tr(lang, title)} <span className="font-normal text-muted">· {scopeLabel}</span>
           </h2>
           <p className="text-[13px] text-muted">
-            {tr(lang, "Period")}: {d.period.label} · {tr(lang, "Compared with")} {d.period.prev.label} · {audience}
+            {tr(lang, "Period")}: {d.period.label} · {tr(lang, "Compared with")} {d.period.prev.label}
           </p>
         </div>
         {sent ? (

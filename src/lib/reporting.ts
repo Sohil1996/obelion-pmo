@@ -396,6 +396,20 @@ export function hiddenFor(settings: ReportSettings, a: Audience): Set<DataCatego
 
 /* ── Permissions ─────────────────────────────── */
 
+export const ALL_ROLES = ["Owner", "Admin", "Account manager", "Project manager", "Member"];
+const DEFAULT_ACCESS: Record<Audience, string[]> = {
+  Executive: ["Owner", "Admin", "Account manager"],
+  PMO: ["Owner", "Admin", "Account manager", "Project manager"],
+  Team: ALL_ROLES,
+  Client: ["Owner", "Admin", "Account manager", "Project manager"],
+};
+/** Roles that can get a report. The owner always can. */
+export function rolesFor(settings: ReportSettings, t: ReportTemplate): string[] {
+  const a = settings.access?.[t.id] ?? (t.replaces ? settings.access?.[t.replaces] : undefined) ?? DEFAULT_ACCESS[t.audiences[0] ?? "PMO"];
+  return ["Owner", ...a.filter((r) => r !== "Owner")];
+}
+export const isOff = (settings: ReportSettings, t: ReportTemplate) => !!settings.off?.includes(t.id) || (!!t.replaces && !!settings.off?.includes(t.replaces));
+
 export function canDo(settings: ReportSettings, role: string, action: ReportAction) {
   return settings.permissions[action]?.includes(role) ?? false;
 }
@@ -435,7 +449,8 @@ export function draftNarrative(t: ReportTemplate, d: ReportData, hidden: Set<Dat
   const prevRed = d.prevHealth ? Object.values(d.prevHealth).filter((h) => h === "Red").length : null;
   const visible = d.exceptions.filter(visibleEx(hidden));
   const worse = visible.filter((e) => e.change === "Worse" || e.change === "New");
-  const kind = t.basedOn ?? t.id;
+  const kind = t.replaces ?? t.basedOn ?? t.id;
+  const lastP = d.period.key.endsWith("Week") ? "last week" : d.period.key.endsWith("Month") ? "last month" : d.period.key === "thisQuarter" ? "last quarter" : "last period";
   if (kind === "sys-client") {
     const pending = ctx.releases.filter((r) => d.projectIds.includes(r.projectId) && r.phase === "UAT" && !r.evidence["uat-signoff"]);
     const late = ctx.milestones.filter((m) => d.projectIds.includes(m.projectId) && !m.done && m.date < d.period.asOf);
@@ -454,10 +469,10 @@ export function draftNarrative(t: ReportTemplate, d: ReportData, hidden: Set<Dat
     const pid = d.projectIds[0]!;
     const was = d.prevHealth?.[pid];
     const top = visible.find((e) => e.severity === "high") ?? visible[0];
-    return `${name(pid)} is ${d.health[pid]!.toLowerCase()}${was ? (was === d.health[pid] ? ", same as last period" : `, was ${was.toLowerCase()} last period`) : ""}. ${visible.length ? `${visible.length} exception${visible.length === 1 ? "" : "s"} need attention${top ? `; first: ${top.title.charAt(0).toLowerCase()}${top.title.slice(1)}` : ""}.` : "Nothing is past its thresholds."}`;
+    return `${name(pid)} is ${d.health[pid]!.toLowerCase()}${was ? (was === d.health[pid] ? `, same as ${lastP}` : `, ${was.toLowerCase()} ${lastP}`) : ""}. ${visible.length ? `${visible.length} exception${visible.length === 1 ? "" : "s"} need attention${top ? `; first: ${top.title.charAt(0).toLowerCase()}${top.title.slice(1)}` : ""}.` : "Nothing is past its thresholds."}`;
   }
   if (kind === "sys-promise") return "How the dates we reported compare with what happened. Bars to the right are slips.";
-  return `${red.length} of ${d.projectIds.length} project${d.projectIds.length === 1 ? " is" : "s are"} red${prevRed !== null ? ` (${red.length - prevRed >= 0 ? "+" : ""}${red.length - prevRed} since last period)` : ""}. ${visible.length} exception${visible.length === 1 ? "" : "s"} need a decision${worse.length ? `; ${worse.length} new or worse` : ""}${d.resolved.length ? `, and ${d.resolved.length} resolved since last period` : ""}.${red.length ? ` Most urgent: ${name(red[0]!)}.` : ""}`;
+  return `${red.length} of ${d.projectIds.length} project${d.projectIds.length === 1 ? " is" : "s are"} red${prevRed !== null ? ` (${red.length - prevRed >= 0 ? "+" : ""}${red.length - prevRed} since ${lastP})` : ""}. ${visible.length} exception${visible.length === 1 ? "" : "s"} need a decision${worse.length ? `; ${worse.length} new or worse` : ""}${d.resolved.length ? `, and ${d.resolved.length} resolved since ${lastP}` : ""}.${red.length ? ` Most urgent: ${name(red[0]!)}.` : ""}`;
 }
 
 /* ── Arabic labels for report content ───────── */

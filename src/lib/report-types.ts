@@ -201,6 +201,10 @@ export interface ReportSettings {
   branding: { logo: string | null; color: string; cover: boolean; coverTitle: string; pageSize: "A4" | "Letter"; orientation: "landscape" | "portrait"; language: "en" | "ar" };
   permissions: Record<ReportAction, string[]>; // system roles allowed
   alerts: { projectRed: boolean; gateWaiting: boolean };
+  /** Roles that can get each report (by template id). Missing = the default for its audience. */
+  access?: Record<string, string[]>;
+  /** Reports switched off for the whole workspace. */
+  off?: string[];
 }
 export interface ReportPrefs {
   favourites: string[];

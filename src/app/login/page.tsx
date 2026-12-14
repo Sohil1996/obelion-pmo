@@ -122,6 +122,7 @@ function LoginForm() {
                   Demo accounts · password demo1234
                   <span className="h-px flex-1 bg-line" />
                 </div>
+                <div className="mb-2 px-2.5 text-xs font-medium text-faint">Tenant users · {state.workspace.name}</div>
                 <div className="stagger flex flex-col gap-1">
                   {state.users.filter((u) => u.active).map((u) => (
                     <button
@@ -137,13 +138,13 @@ function LoginForm() {
                       <Avatar name={u.name} tone={u.tone} size={28} />
                       <span className="min-w-0 flex-1">
                         <span className="block text-[13px] font-medium">{u.name}</span>
-                        <span className="block text-xs text-muted">{u.role} · {u.title}</span>
+                        <span className="block text-xs text-muted">{[u.role === "Owner" || u.role === "Admin" ? `Workspace ${u.role.toLowerCase()}` : u.role, u.title].filter((x, i, a) => x && a.indexOf(x) === i && !(i === 1 && x.toLowerCase() === a[0]!.toLowerCase())).join(" · ")}</span>
                       </span>
                       <ArrowRight size={14} className="text-faint opacity-0 transition-opacity group-hover:opacity-100" />
                     </button>
                   ))}
                 </div>
-                <div className="mb-2 mt-5 px-2.5 text-xs font-medium text-faint">Platform admins</div>
+                <div className="mb-2 mt-5 px-2.5 text-xs font-medium text-faint">Platform admins · Obelion</div>
                 <div className="flex flex-col gap-1">
                   {admin.state.admins.filter((a) => a.status !== "Deactivated" && a.status !== "Invited").map((a) => (
                     <button
@@ -159,7 +160,7 @@ function LoginForm() {
                       <span className="flex size-7 items-center justify-center rounded-full bg-tone-purple-bg text-tone-purple"><ShieldCheck size={14} /></span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-[13px] font-medium">{a.name}</span>
-                        <span className="block text-xs text-muted">{a.role} · platform admin</span>
+                        <span className="block text-xs text-muted">{a.role}</span>
                       </span>
                       <ArrowRight size={14} className="text-faint opacity-0 transition-opacity group-hover:opacity-100" />
                     </button>

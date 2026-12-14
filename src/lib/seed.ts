@@ -6,7 +6,7 @@ import type { AppState, BacklogItem, ItemPhase, ItemStatus, ItemType, Priority, 
  * Demo workspace. Everything on screen is computed from this.
  * Bump SEED_VERSION when you change it so browsers drop their saved copy.
  */
-export const SEED_VERSION = 12;
+export const SEED_VERSION = 13;
 
 const roles = (r: Partial<Record<RaciRole, string | null>>): Record<RaciRole, string | null> => ({
   "Product Manager": null,
@@ -156,7 +156,7 @@ function createBase(): AppState {
     readNotificationsAt: null,
     users: [
       { id: "u-rana", name: "Rana Khalil", email: "rana@opex.com.sa", password: "demo1234", tone: "purple", role: "Owner", title: "Head of PMO", department: "PMO", active: true },
-      { id: "u-ahmed", name: "Ahmed Saad", email: "saad@obelion.ai", password: "demo1234", tone: "orange", role: "Admin", title: "Platform lead", department: "Engineering", active: true },
+      { id: "u-ahmed", name: "Ahmed Saad", email: "ahmed@opex.com.sa", password: "demo1234", tone: "orange", role: "Admin", title: "Delivery director", department: "Engineering", active: true },
       { id: "u-fatima", name: "Fatima Al-Zahra", email: "fatima@opex.com.sa", password: "demo1234", tone: "pink", role: "Account manager", title: "Account manager", department: "Delivery", active: true },
       { id: "u-kareem", name: "Kareem Mansour", email: "kareem@opex.com.sa", password: "demo1234", tone: "blue", role: "Project manager", title: "Engineering manager", department: "Engineering", active: true },
       { id: "u-lina", name: "Lina Saeed", email: "lina@opex.com.sa", password: "demo1234", tone: "green", role: "Member", title: "QA lead", department: "Quality", active: true },
