@@ -3,7 +3,7 @@ import { toISO, todayISO } from "./dates";
 import { SYSTEM_TEMPLATES, WIDGETS } from "./report-catalog";
 import { SYSTEM_THRESHOLDS } from "./reporting";
 
-export const ADMIN_SEED_VERSION = 3;
+export const ADMIN_SEED_VERSION = 4;
 
 /** Dates relative to today so trials, renewals and "last active" stay meaningful. */
 const day = (n: number) => {
@@ -41,15 +41,15 @@ const tenants: Tenant[] = [
 ];
 
 const names: Record<string, [string, string, TenantUser["role"]][]> = {
-  "t-opex": [["Rana Khalil", "rana@opex.com.sa", "Owner"], ["Ahmed Saad", "ahmed@opex.com.sa", "Admin"], ["Fatima Al-Zahra", "fatima@opex.com.sa", "Member"], ["Kareem Mansour", "kareem@opex.com.sa", "Member"], ["Lina Saeed", "lina@opex.com.sa", "Member"]],
-  "t-ghn": [["Dr. Hala Mostafa", "hala.mostafa@ghn.sa", "Owner"], ["Yousef Amin", "y.amin@ghn.sa", "Admin"], ["Reem Basil", "r.basil@ghn.sa", "Member"], ["Tariq Nasser", "t.nasser@ghn.sa", "Member"]],
-  "t-riyadh": [["Eng. Faisal Al-Otaibi", "f.otaibi@rm.gov.sa", "Owner"], ["Maha Al-Qahtani", "m.qahtani@rm.gov.sa", "Admin"], ["Saad Al-Dossari", "s.dossari@rm.gov.sa", "Member"]],
-  "t-nahdi": [["Khalid Nahdi", "khalid@nahdi-log.com", "Owner"], ["Sara Ibrahim", "sara@nahdi-log.com", "Admin"], ["Hassan Ali", "hassan@nahdi-log.com", "Member"]],
-  "t-noor": [["Amal Hussein", "amal@alnoor.edu.sa", "Owner"], ["Bilal Omar", "bilal@alnoor.edu.sa", "Member"]],
-  "t-tamkeen": [["Majed Al-Harthi", "majed@tamkeen.vc", "Owner"], ["Dana Fares", "dana@tamkeen.vc", "Member"]],
-  "t-sahab": [["Ziad Kamal", "ziad@sahab.io", "Owner"]],
-  "t-masar": [["Nour El-Din", "nour@masar.sa", "Owner"], ["Huda Saleh", "huda@masar.sa", "Admin"]],
-  "t-qimma": [["Rami Haddad", "rami@qimma.sa", "Owner"]],
+  "t-opex": [["John Doe", "john@opex.com.sa", "Owner"], ["Sara Adams", "sara.adams@opex.com.sa", "Admin"], ["Layla Ahmed", "layla@opex.com.sa", "Member"], ["Raj Kumar", "raj@opex.com.sa", "Member"], ["Emily Clark", "emily@opex.com.sa", "Member"]],
+  "t-ghn": [["Dr. Helen Ross", "helen.ross@ghn.sa", "Owner"], ["Leo Martin", "l.martin@ghn.sa", "Admin"], ["Zoe Turner", "z.turner@ghn.sa", "Member"], ["Ryan Cooper", "r.cooper@ghn.sa", "Member"]],
+  "t-riyadh": [["Eng. Paul Walker", "p.walker@rm.gov.sa", "Owner"], ["Nina Patel", "n.patel@rm.gov.sa", "Admin"], ["Ben Carter", "b.carter@rm.gov.sa", "Member"]],
+  "t-nahdi": [["Daniel Scott", "daniel@nahdi-log.com", "Owner"], ["Kate Miller", "kate@nahdi-log.com", "Admin"], ["Tom Harris", "tom@nahdi-log.com", "Member"]],
+  "t-noor": [["Mike Johnson", "mike@alnoor.edu.sa", "Owner"], ["Chris Lee", "chris@alnoor.edu.sa", "Member"]],
+  "t-tamkeen": [["Sam Wilson", "sam@tamkeen.vc", "Owner"], ["Anna White", "anna@tamkeen.vc", "Member"]],
+  "t-sahab": [["Ethan Hall", "ethan@sahab.io", "Owner"]],
+  "t-masar": [["Lucy Green", "lucy@masar.sa", "Owner"], ["Grace Kim", "grace@masar.sa", "Admin"]],
+  "t-qimma": [["Mark Taylor", "mark@qimma.sa", "Owner"]],
 };
 const users: TenantUser[] = [];
 Object.entries(names).forEach(([tid, list]) => {
@@ -93,10 +93,10 @@ export function createAdminSeed(): AdminState {
     users,
     apiKeys,
     admins: [
-      { id: "a-sami", name: "Sami Haddad", email: "admin@obelion.ai", password: "demo1234", role: "Super admin", status: "Active", lastActiveAt: todayISO() },
-      { id: "a-noura", name: "Noura Al-Harbi", email: "noura@obelion.ai", password: "demo1234", role: "Support", status: "Active", lastActiveAt: todayISO() },
-      { id: "a-omar", name: "Omar Khaled", email: "omar@obelion.ai", password: "demo1234", role: "Billing", status: "Active", lastActiveAt: day(-1) },
-      { id: "a-yara", name: "Yara Mansour", email: "yara@obelion.ai", password: "demo1234", role: "Support", status: "Invited", lastActiveAt: null },
+      { id: "a-sami", name: "Alex Morgan", email: "admin@obelion.ai", password: "demo1234", role: "Super admin", status: "Active", lastActiveAt: todayISO() },
+      { id: "a-noura", name: "Priya Shah", email: "priya@obelion.ai", password: "demo1234", role: "Support", status: "Active", lastActiveAt: todayISO() },
+      { id: "a-omar", name: "David Chen", email: "david@obelion.ai", password: "demo1234", role: "Billing", status: "Active", lastActiveAt: day(-1) },
+      { id: "a-yara", name: "Olivia Brown", email: "olivia@obelion.ai", password: "demo1234", role: "Support", status: "Invited", lastActiveAt: null },
     ],
     audit,
     settings: {

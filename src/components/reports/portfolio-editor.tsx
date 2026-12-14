@@ -140,7 +140,7 @@ export function PortfolioEditor({ initial, onClose, ownerOnly }: { initial: Draf
 
         {!ownerOnly && (
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Owner" hint="Gets the portfolio's alerts and can edit it if allowed.">
+            <Field label="Owner">
               {(id) => (
                 <Select id={id} value={p.ownerId} onChange={(e) => set({ ownerId: e.target.value })}>
                   {state.users.filter((u) => u.active).map((u) => (
@@ -174,16 +174,6 @@ export function PortfolioEditor({ initial, onClose, ownerOnly }: { initial: Draf
             })}
           </div>
         )}
-        {!ownerOnly && !isAll && (
-          <label className="flex items-center justify-between gap-3 text-sm">
-            <span>
-              The owner can edit this portfolio
-              <span className="block text-[13px] text-muted">Rules, projects and threshold overrides</span>
-            </span>
-            <Switch label="Owner can edit" checked={p.allowOwnerEdit} onChange={(v) => set({ allowOwnerEdit: v })} />
-          </label>
-        )}
-
         <div className="flex flex-col gap-2">
           <span className="text-[13px] font-medium">Threshold overrides</span>
           {state.reportSettings.allowPortfolioOverrides ? (

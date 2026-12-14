@@ -156,7 +156,6 @@ function Portfolios({ admin }: { admin: boolean }) {
                 </div>
                 <p className="mt-0.5 text-[13px] text-muted">
                   {n.length} project{n.length === 1 ? "" : "s"} · owner {state.users.find((u) => u.id === p.ownerId)?.name} · {vis[p.visibility]}
-                  {p.allowOwnerEdit && p.kind !== "all" ? " · owner can edit" : ""}
                 </p>
                 {p.kind === "rules" && (
                   <p className="mt-0.5 text-xs text-faint">

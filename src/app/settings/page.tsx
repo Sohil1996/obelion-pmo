@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { Blocks, Bot, Building, GitBranch, MessageSquare, Monitor, Moon, Palette, PenTool, Play, Sparkles, Sun, Trash2, Workflow, Zap } from "lucide-react";
+import { Lock, Blocks, Bot, Building, GitBranch, MessageSquare, Monitor, Moon, Palette, PenTool, Play, Sparkles, Sun, Trash2, Workflow, Zap } from "lucide-react";
 import { Page } from "@/components/shell";
-import { Button, ConfirmButton, cx, Field, IconButton, Input, PageHeader, Progress, ProjectIcon, SectionTitle, Select, StatusTag, Switch, Tabs, Tag, Textarea } from "@/components/ui";
+import { Button, ConfirmButton, cx, EmptyState, Field, IconButton, Input, PageHeader, Progress, ProjectIcon, SectionTitle, Select, StatusTag, Switch, Tabs, Tag, Textarea } from "@/components/ui";
 import { useMe, useStore } from "@/lib/store";
 import { useTheme, type ThemePref } from "@/lib/theme";
+import { isWorkspaceAdmin } from "@/lib/selectors";
 import { formatDateTime } from "@/lib/dates";
 import { GATE_KEEPER, ITEM_PHASES, ITEM_TYPES, RELEASE_PHASES, RULE_ACTIONS, RULE_TARGETS, RULE_TRIGGERS, type Rule } from "@/lib/types";
 
@@ -22,6 +23,14 @@ function SettingsView() {
   useEffect(() => {
     if (raw === "reports") router.replace("/reports?tab=settings");
   }, [raw, router]);
+  const me = useMe();
+  if (!isWorkspaceAdmin(me.role)) {
+    return (
+      <Page crumbs={[{ label: "Settings" }]}>
+        <EmptyState icon={<Lock size={22} />} title="Only workspace admins can change settings" body="Ask your workspace owner or admin. Your own details are on your Profile." action={<Link href="/profile"><Button variant="secondary">Go to Profile</Button></Link>} />
+      </Page>
+    );
+  }
   return (
     <Page crumbs={[{ label: "Settings" }]}>
       <PageHeader title="Settings" lead="Workspace, integrations, automations and how the app looks. Your own details are on your Profile." />

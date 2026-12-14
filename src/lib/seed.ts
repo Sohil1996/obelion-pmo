@@ -6,7 +6,7 @@ import type { AppState, BacklogItem, ItemPhase, ItemStatus, ItemType, Priority, 
  * Demo workspace. Everything on screen is computed from this.
  * Bump SEED_VERSION when you change it so browsers drop their saved copy.
  */
-export const SEED_VERSION = 13;
+export const SEED_VERSION = 14;
 
 const roles = (r: Partial<Record<RaciRole, string | null>>): Record<RaciRole, string | null> => ({
   "Product Manager": null,
@@ -110,7 +110,7 @@ function createBase(): AppState {
   ];
 
   // Requirement indicators: delivered work is validated by the PO and the client; new requirements are at mixed stages.
-  const contact: Record<string, string> = { [pnu]: "Aldaana Almuqrin", [cg]: "Aldaana Almuqrin", [go]: "GO Telecom", [ts]: "Procurement office", [mob]: "Aldaana Almuqrin", [bt]: "Operations" };
+  const contact: Record<string, string> = { [pnu]: "Jane Smith", [cg]: "Jane Smith", [go]: "GO Telecom", [ts]: "Procurement office", [mob]: "Jane Smith", [bt]: "Operations" };
   const later: ItemPhase[] = ["Development", "Testing", "Ready for UAT"];
   for (const it of items) {
     if (it.type === "Epic") continue;
@@ -122,11 +122,11 @@ function createBase(): AppState {
     }
   }
   const byTitle = (t: string) => items.find((i) => i.title === t)!;
-  Object.assign(byTitle("Backup policy templates"), { description: "Ready-made backup schedules faculties can apply in one click.", acceptance: ["Three templates: daily, weekly, monthly", "Applying a template takes one click"], reqValidation: { po: { by: "u-rana", at: "2026-11-20" }, client: { by: "Aldaana Almuqrin", at: "2026-11-24" } }, acValidation: { po: { by: "u-rana", at: "2026-11-20" }, client: { by: "Aldaana Almuqrin", at: "2026-11-24" } } });
-  Object.assign(byTitle("Chargeback reports"), { description: "Monthly cost per faculty, ready for finance.", acceptance: ["Export to Excel", "Totals match the billing system"], reqValidation: { po: { by: "u-rana", at: "2026-11-21" }, client: { by: "Aldaana Almuqrin", at: "2026-11-25" } }, acValidation: { po: { by: "u-rana", at: "2026-11-21" } } });
+  Object.assign(byTitle("Backup policy templates"), { description: "Ready-made backup schedules faculties can apply in one click.", acceptance: ["Three templates: daily, weekly, monthly", "Applying a template takes one click"], reqValidation: { po: { by: "u-rana", at: "2026-11-20" }, client: { by: "Jane Smith", at: "2026-11-24" } }, acValidation: { po: { by: "u-rana", at: "2026-11-20" }, client: { by: "Jane Smith", at: "2026-11-24" } } });
+  Object.assign(byTitle("Chargeback reports"), { description: "Monthly cost per faculty, ready for finance.", acceptance: ["Export to Excel", "Totals match the billing system"], reqValidation: { po: { by: "u-rana", at: "2026-11-21" }, client: { by: "Jane Smith", at: "2026-11-25" } }, acValidation: { po: { by: "u-rana", at: "2026-11-21" } } });
   Object.assign(byTitle("Tag governance rules"), { description: "Every resource carries owner, faculty and cost-centre tags.", acceptance: ["Untagged resources are flagged within 1 hour"], reqValidation: { po: { by: "u-rana", at: "2026-11-28" } } });
   Object.assign(byTitle("Approval workflow for large VMs"), { description: "Requests above 16 vCPU go to the faculty IT head." });
-  Object.assign(byTitle("Partner API keys"), { description: "Partners create and rotate their own API keys.", acceptance: ["Keys can be revoked instantly"], source: "Client request", reqValidation: { client: { by: "Aldaana Almuqrin", at: "2026-12-02" } } });
+  Object.assign(byTitle("Partner API keys"), { description: "Partners create and rotate their own API keys.", acceptance: ["Keys can be revoked instantly"], source: "Client request", reqValidation: { client: { by: "Jane Smith", at: "2026-12-02" } } });
 
   const scope100 = items.filter((i) => i.releaseId === "r-pnu-100" && i.title !== "Quota management per faculty").map((i) => i.id);
   const scopeCg = items.filter((i) => i.releaseId === "r-cg-090").map((i) => i.id);
@@ -155,14 +155,14 @@ function createBase(): AppState {
     reportPrefs: {},
     readNotificationsAt: null,
     users: [
-      { id: "u-rana", name: "Rana Khalil", email: "rana@opex.com.sa", password: "demo1234", tone: "purple", role: "Owner", title: "Head of PMO", department: "PMO", active: true },
-      { id: "u-ahmed", name: "Ahmed Saad", email: "ahmed@opex.com.sa", password: "demo1234", tone: "orange", role: "Admin", title: "Delivery director", department: "Engineering", active: true },
-      { id: "u-fatima", name: "Fatima Al-Zahra", email: "fatima@opex.com.sa", password: "demo1234", tone: "pink", role: "Account manager", title: "Account manager", department: "Delivery", active: true },
-      { id: "u-kareem", name: "Kareem Mansour", email: "kareem@opex.com.sa", password: "demo1234", tone: "blue", role: "Project manager", title: "Engineering manager", department: "Engineering", active: true },
-      { id: "u-lina", name: "Lina Saeed", email: "lina@opex.com.sa", password: "demo1234", tone: "green", role: "Member", title: "QA lead", department: "Quality", active: true },
+      { id: "u-rana", name: "John Doe", email: "john@opex.com.sa", password: "demo1234", tone: "purple", role: "Owner", title: "Head of PMO", department: "PMO", active: true },
+      { id: "u-ahmed", name: "Sara Adams", email: "sara.adams@opex.com.sa", password: "demo1234", tone: "orange", role: "Admin", title: "Delivery director", department: "Engineering", active: true },
+      { id: "u-fatima", name: "Layla Ahmed", email: "layla@opex.com.sa", password: "demo1234", tone: "pink", role: "Account manager", title: "Account manager", department: "Delivery", active: true },
+      { id: "u-kareem", name: "Raj Kumar", email: "raj@opex.com.sa", password: "demo1234", tone: "blue", role: "Project manager", title: "Engineering manager", department: "Engineering", active: true },
+      { id: "u-lina", name: "Emily Clark", email: "emily@opex.com.sa", password: "demo1234", tone: "green", role: "Member", title: "QA lead", department: "Quality", active: true },
     ],
     clients: [
-      { id: "c-nitc", name: "NITC / PNU", contactName: "Aldaana Almuqrin", contactEmail: "a.almuqrin@nitc.example", industry: "Government", accountManagerId: "u-fatima", portal: { enabled: true, issuedAt: "2026-06-01", lastSeen: "2026-12-08T10:20:00Z", share: { progress: true, uat: true, requirements: true, reports: true, decisions: true, requests: true } } },
+      { id: "c-nitc", name: "NITC / PNU", contactName: "Jane Smith", contactEmail: "jane.smith@nitc.example", industry: "Government", accountManagerId: "u-fatima", portal: { enabled: true, issuedAt: "2026-06-01", lastSeen: "2026-12-08T10:20:00Z", share: { progress: true, uat: true, requirements: true, reports: true, decisions: true, requests: true } } },
       { id: "c-go", name: "GO Telecom", contactName: "", contactEmail: "", industry: "Telecom", accountManagerId: "u-fatima", portal: { enabled: false, issuedAt: null } },
       { id: "c-tasama", name: "TASAMA", contactName: "Procurement office", contactEmail: "pmo@tasama.example", industry: "Technology", accountManagerId: "u-rana", portal: { enabled: false, issuedAt: null } },
       { id: "c-yotta", name: "Yotta", contactName: "Delivery team", contactEmail: "delivery@yotta.example", industry: "Education", accountManagerId: null, portal: { enabled: false, issuedAt: null } },
@@ -277,7 +277,7 @@ function createBase(): AppState {
       { id: "ps-3", projectId: cg, name: "Government buyer", role: "Procurement officer", goals: "Buy approved services with an audit trail.", pains: "Vendor quotes arrive in five formats." },
     ],
     stakeholders: [
-      { id: "sh1", projectId: pnu, name: "Aldaana Almuqrin", company: "NITC", role: "Client sponsor", raci: "Consulted", email: "a.almuqrin@nitc.example" },
+      { id: "sh1", projectId: pnu, name: "Jane Smith", company: "NITC", role: "Client sponsor", raci: "Consulted", email: "jane.smith@nitc.example" },
       { id: "sh2", projectId: pnu, name: "PNU Security Office", company: "PNU", role: "Security approver", raci: "Consulted", email: "security@pnu.example" },
       { id: "sh3", projectId: cg, name: "Finance steering group", company: "NITC", role: "Budget owner", raci: "Informed", email: "finance@nitc.example" },
     ],

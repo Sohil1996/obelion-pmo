@@ -147,7 +147,7 @@ export function withReporting(s: AppState): AppState {
   const pmo = [{ kind: "user" as const, id: "u-rana" }, { kind: "user" as const, id: "u-ahmed" }, { kind: "user" as const, id: "u-fatima" }];
   for (let i = 4; i >= 1; i--) mk("sys-exceptions", "pf-all", "portfolio", addDays(ws, -1 - (i - 1) * 7), "PMO", pmo, "schedule", { scheduleId: "sch-exc" });
   // Client updates for NITC, with one correction.
-  const nitc = [{ kind: "email" as const, id: "a.almuqrin@nitc.example" }, { kind: "user" as const, id: "u-fatima" }];
+  const nitc = [{ kind: "email" as const, id: "jane.smith@nitc.example" }, { kind: "user" as const, id: "u-fatima" }];
   const c1 = mk("tt-client", "pf-nitc", "portfolio", addDays(ws, -11), "Client", nitc, "u-fatima");
   const c2 = mk("tt-client", "pf-nitc", "portfolio", addDays(ws, -11), "Client", nitc, "u-fatima", { version: 2, correctionOf: c1.id, message: "Correction: the Marketplace Beta date in the first version was wrong.", sentAt: `${addDays(ws, -9)}T15:30:00` });
   c1.correctedBy = c2.id;
@@ -155,7 +155,7 @@ export function withReporting(s: AppState): AppState {
   // The old free-text update stays in the archive.
   const legacy = s.reports.find((r) => r.status === "Sent");
   if (legacy) {
-    sent.push({ id: "sr-legacy-1", number: 0, templateId: "legacy", templateName: "Status update (text)", sections: [], scope: { kind: "project", id: legacy.projectId }, scopeLabel: s.projects.find((p) => p.id === legacy.projectId)?.name ?? "", period: { key: "custom", from: legacy.sentAt!, to: legacy.sentAt!, label: fmt(legacy.sentAt!) }, audience: "Client", recipients: [{ kind: "email", id: "a.almuqrin@nitc.example" }], message: "", narrative: legacy.title, sentAt: `${legacy.sentAt}T08:00:00`, sentBy: legacy.authorId, version: 1, correctionOf: null, correctedBy: null, commitments: [], body: legacy.body });
+    sent.push({ id: "sr-legacy-1", number: 0, templateId: "legacy", templateName: "Status update (text)", sections: [], scope: { kind: "project", id: legacy.projectId }, scopeLabel: s.projects.find((p) => p.id === legacy.projectId)?.name ?? "", period: { key: "custom", from: legacy.sentAt!, to: legacy.sentAt!, label: fmt(legacy.sentAt!) }, audience: "Client", recipients: [{ kind: "email", id: "jane.smith@nitc.example" }], message: "", narrative: legacy.title, sentAt: `${legacy.sentAt}T08:00:00`, sentBy: legacy.authorId, version: 1, correctionOf: null, correctedBy: null, commitments: [], body: legacy.body });
   }
   sent.sort((a, b) => a.sentAt.localeCompare(b.sentAt)).forEach((r, i) => (r.number = i + 1));
 

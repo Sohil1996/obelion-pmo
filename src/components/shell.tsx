@@ -35,7 +35,7 @@ import { useReporting } from "@/lib/use-reporting";
 import { alertsOf } from "@/lib/reporting";
 import { useTheme } from "@/lib/theme";
 import { formatDateTime } from "@/lib/dates";
-import { byId, isTaskOverdue, needsYou } from "@/lib/selectors";
+import { byId, isTaskOverdue, isWorkspaceAdmin, needsYou } from "@/lib/selectors";
 import { Avatar, IconButton, Kbd, Logo, Menu, MenuItem, Modal, PageSkeleton, ProjectIcon, Tag, cx } from "./ui";
 import { CopilotPanel } from "./copilot-panel";
 import { AnnouncementBanner, SupportBanner } from "./admin/banners";
@@ -294,9 +294,11 @@ function Sidebar({ collapsed, onToggle, mobile }: { collapsed: boolean; onToggle
       </div>
 
       <div className={cx("shrink-0 border-t border-line p-2")}>
-        <NavLink href="/settings" collapsed={collapsed} icon={<Settings size={16} />}>
-          Settings
-        </NavLink>
+        {isWorkspaceAdmin(me.role) && (
+          <NavLink href="/settings" collapsed={collapsed} icon={<Settings size={16} />}>
+            Settings
+          </NavLink>
+        )}
         <Menu
           up
           trigger={({ toggle, open }) => (
@@ -329,7 +331,7 @@ function Sidebar({ collapsed, onToggle, mobile }: { collapsed: boolean; onToggle
               </div>
               <div className="my-1 h-px bg-line" />
               <MenuItem icon={<UserRound size={15} />} onClick={() => { close(); router.push("/profile"); }}>Profile</MenuItem>
-              <MenuItem icon={<Settings size={15} />} onClick={() => { close(); router.push("/settings"); }}>Settings</MenuItem>
+              {isWorkspaceAdmin(me.role) && <MenuItem icon={<Settings size={15} />} onClick={() => { close(); router.push("/settings"); }}>Settings</MenuItem>}
               <MenuItem icon={<Keyboard size={15} />} hint="?" onClick={() => { close(); openKeys(); }}>Keyboard shortcuts</MenuItem>
               <div className="my-1 h-px bg-line" />
               <div className="px-2.5 py-1 text-xs text-muted">Theme</div>
@@ -524,7 +526,7 @@ function CommandPalette({ onClose, onNewProject, onCopilot }: { onClose: () => v
       { group: "Actions", label: "New project", run: onNewProject },
       { group: "Actions", label: "Ask Copilot", run: onCopilot, hint: "⌘J" },
       { group: "Actions", label: resolved === "dark" ? "Switch to light mode" : "Switch to dark mode", run: () => setPref(resolved === "dark" ? "light" : "dark") },
-      ...[["Home", "/"], ["Tasks", "/tasks"], ["Work board", "/work"], ["Roadmap", "/roadmap"], ["Decisions", "/decisions"], ["Reports", "/reports"], ["All projects", "/projects"], ["Clients", "/clients"], ["Team", "/team"], ["Settings", "/settings"], ["Profile", "/profile"]].map(([l, h]) => ({ group: "Pages", label: l!, run: go(h!) })),
+      ...[["Home", "/"], ["Tasks", "/tasks"], ["Work board", "/work"], ["Roadmap", "/roadmap"], ["Decisions", "/decisions"], ["Reports", "/reports"], ["All projects", "/projects"], ["Clients", "/clients"], ["Team", "/team"], ...(isWorkspaceAdmin(byId(state.users, state.currentUserId)?.role) ? [["Settings", "/settings"]] : []), ["Profile", "/profile"]].map(([l, h]) => ({ group: "Pages", label: l!, run: go(h!) })),
       ...state.projects.map((p) => ({ group: "Projects", label: p.name, run: go(`/projects/${p.id}`) })),
       ...state.items.map((i) => ({ group: "Backlog", label: `${i.code} ${i.title}`, run: go(`/projects/${i.projectId}?tab=backlog&item=${i.id}`) })),
       ...state.releases.map((r) => ({ group: "Releases", label: `${byId(state.projects, r.projectId)?.name} v${r.version} ${r.name}`, run: go(`/projects/${r.projectId}?tab=releases&release=${r.id}`) })),

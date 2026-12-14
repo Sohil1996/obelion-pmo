@@ -412,3 +412,6 @@ export function decisionAudience(s: AppState, projectId: string | null): string[
   const owners = s.items.filter((i) => i.projectId === proj.id && i.ownerId).map((i) => i.ownerId!);
   return [...new Set([proj.leadId, ...Object.values(proj.roles), ...owners].filter((x): x is string => !!x && x !== s.currentUserId && !!byId(s.users, x)))];
 }
+
+/** Owners and admins manage the workspace: settings, members, report access. */
+export const isWorkspaceAdmin = (role: string | undefined) => role === "Owner" || role === "Admin";

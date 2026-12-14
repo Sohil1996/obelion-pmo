@@ -6,7 +6,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { BarChart3, CalendarClock, ChevronRight, ClipboardCheck, FileBarChart, FileText, Gauge, ListChecks, Rocket, Settings2, Target, TriangleAlert, Users } from "lucide-react";
 import { Page } from "@/components/shell";
 import { EmptyState, PageHeader, Tabs, cx } from "@/components/ui";
-import { useStore } from "@/lib/store";
 import { useReporting } from "@/lib/use-reporting";
 import type { ReportTemplate } from "@/lib/report-types";
 import { AUD_LABEL } from "@/components/reports/common";
@@ -34,13 +33,11 @@ export default function ReportsPage() {
 function Reports() {
   const sp = useSearchParams();
   const router = useRouter();
-  const { state } = useStore();
   const rep = useReporting();
   const admin = rep.can("configure");
-  const ownsPortfolio = state.portfolios.some((p) => p.ownerId === state.currentUserId && p.allowOwnerEdit);
-  const canSettings = admin || ownsPortfolio;
+  const canSettings = admin;
   const tab = canSettings && sp.get("tab") === "settings" ? "settings" : "reports";
-  const sections: SettingsSection[] = admin ? [...SETTINGS_SECTIONS] : ["portfolios"];
+  const sections: SettingsSection[] = [...SETTINGS_SECTIONS];
   const raw = sp.get("section") as SettingsSection | null;
   const section: SettingsSection = raw && sections.includes(raw) ? raw : sections[0]!;
 
