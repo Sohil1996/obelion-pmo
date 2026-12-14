@@ -8,7 +8,7 @@ import { PlanTag, Panel, TenantStatusTag, useUsage } from "@/components/admin/pa
 import { fmtMoney, monthlyValue, planOf, tightest, useAdmin, limitsOf } from "@/lib/admin-store";
 import { LIMIT_LABEL, type Tenant } from "@/lib/admin-types";
 import { daysBetween, formatDate, formatDateTime, todayISO } from "@/lib/dates";
-import { StatCard, cx } from "@/components/ui";
+import { StatCard, cx, PageHeader } from "@/components/ui";
 
 export default function AdminOverview() {
   const { state } = useAdmin();
@@ -53,12 +53,9 @@ export default function AdminOverview() {
 
   return (
     <AdminPage crumbs={[{ label: "Overview" }]}>
-      <div className="flex flex-col gap-1.5">
-        <h1 className="text-[28px] font-bold tracking-[-0.01em]">Platform overview</h1>
-        <p className="text-[15px] text-muted">
+      <PageHeader title={<>Platform overview</>} lead={<>
           {ts.length} tenants: {by("Active")} active, {by("Trial")} on trial, {by("Suspended")} suspended, {by("Cancelled")} cancelled. {attention.length ? `${attention.length} things need a look.` : "Nothing needs a look."}
-        </p>
-      </div>
+        </>} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Paying tenants" value={by("Active")} caption={`${by("Trial")} on trial`} href="/admin/tenants" />

@@ -7,7 +7,7 @@ import { AdminPage } from "@/components/admin/shell";
 import { Panel, PermButton } from "@/components/admin/parts";
 import { NO_PERM, useAdmin } from "@/lib/admin-store";
 import { useStore } from "@/lib/store";
-import { Input, Select, Switch, Tabs, Tag, cx } from "@/components/ui";
+import { Input, Select, Switch, Tabs, Tag, cx, PageHeader } from "@/components/ui";
 import { WIDGETS, SYSTEM_TEMPLATES } from "@/lib/report-catalog";
 import { SYSTEM_THRESHOLDS } from "@/lib/reporting";
 import type { ReportTemplate, Thresholds } from "@/lib/report-types";
@@ -31,10 +31,7 @@ function AdminReporting() {
   const tab = (["widgets", "templates", "defaults", "packaging"].includes(sp.get("tab") ?? "") ? sp.get("tab") : "widgets") as Tab;
   return (
     <AdminPage crumbs={[{ label: "Reporting" }]} width="wide">
-      <div className="flex flex-col gap-1.5">
-        <h1 className="text-[28px] font-bold tracking-[-0.01em]">Reporting</h1>
-        <p className="text-[15px] text-muted">The building blocks every tenant inherits: widgets, system reports, default definitions and which reports each plan includes. Tenants can adjust them; changes apply to their next reports, never to ones already sent.</p>
-      </div>
+      <PageHeader title={<>Reporting</>} lead={<>The building blocks every tenant inherits: widgets, system reports, default definitions and which reports each plan includes. Tenants can adjust them; changes apply to their next reports, never to ones already sent.</>} />
       <Tabs<Tab>
         label="Reporting sections"
         value={tab}
@@ -174,7 +171,7 @@ function Defaults() {
     <div className="grid gap-4 lg:grid-cols-2">
       <Panel title="Definitions" right={<Tag>Tenants can change</Tag>}>
         <div className="divide-y divide-line">
-          {n("redLateDays", "Red when late by more than", "working days")}
+          {n("redLateDays", "Breached when late by more than", "working days")}
           {n("blockedDays", "Blocked too long after", "working days")}
           {n("gateWaitDays", "Gate waiting too long after", "working days")}
           {n("kpiTolerance", "KPI below target by more than", "%")}

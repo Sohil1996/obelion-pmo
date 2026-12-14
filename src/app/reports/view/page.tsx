@@ -208,9 +208,9 @@ function Viewer() {
             )}
             <Select aria-label="Health" value={f.health} onChange={(e) => setF({ ...f, health: e.target.value })} className="w-32">
               <option value="">Any health</option>
-              <option>Red</option>
-              <option>Amber</option>
-              <option>Green</option>
+              <option value="Red">Breached</option>
+              <option value="Amber">At risk</option>
+              <option value="Green">On track</option>
             </Select>
             {nFilters > 0 && (
               <Button size="sm" variant="ghost" onClick={() => setF({ project: "", dept: "", owner: "", health: "" })}>

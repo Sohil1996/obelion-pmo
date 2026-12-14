@@ -6,7 +6,7 @@ import type { AppState, BacklogItem, ItemPhase, ItemStatus, ItemType, Priority, 
  * Demo workspace. Everything on screen is computed from this.
  * Bump SEED_VERSION when you change it so browsers drop their saved copy.
  */
-export const SEED_VERSION = 14;
+export const SEED_VERSION = 15;
 
 const roles = (r: Partial<Record<RaciRole, string | null>>): Record<RaciRole, string | null> => ({
   "Product Manager": null,

@@ -314,7 +314,7 @@ function Sidebar({ collapsed, onToggle, mobile }: { collapsed: boolean; onToggle
               {!collapsed && (
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13px] font-medium">{me.name}</span>
-                  <span className="block truncate text-xs text-muted">{me.title}</span>
+                  <span className="block truncate text-xs text-muted">{isWorkspaceAdmin(me.role) ? `Workspace ${me.role.toLowerCase()}` : me.role}</span>
                 </span>
               )}
             </button>
@@ -464,7 +464,7 @@ function Notifications() {
                 <Tag tone={a.kind === "projectRed" ? "red" : "orange"} className="mt-0.5">Alert</Tag>
                 <span className="min-w-0 flex-1 text-[13px]">
                   <span className="block font-medium">{a.text}</span>
-                  <span className="block text-muted">{a.kind === "projectRed" ? "Project health" : "Gate waiting too long"}</span>
+                  <span className="block text-muted">{a.kind === "projectRed" ? "Project breached" : "Gate waiting too long"}</span>
                 </span>
               </button>
             ))}

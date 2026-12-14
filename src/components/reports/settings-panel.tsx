@@ -211,14 +211,14 @@ function Definitions() {
   );
   return (
     <section className="flex flex-col gap-4">
-      <SectionTitle hint="How green, amber and red are decided, and when alerts go out" right={<div className="flex gap-2"><Button size="sm" variant="ghost" disabled={!Object.keys(t).length} onClick={() => setT({})}><RotateCcw size={13} /> Platform defaults</Button><Button size="sm" variant="primary" disabled={!dirty} onClick={() => actions.updateReportSettings({ thresholds: t }, "Definitions saved")}>Save</Button></div>}>
+      <SectionTitle hint="When a project is on track, at risk or breached, and when alerts go out" right={<div className="flex gap-2"><Button size="sm" variant="ghost" disabled={!Object.keys(t).length} onClick={() => setT({})}><RotateCcw size={13} /> Platform defaults</Button><Button size="sm" variant="primary" disabled={!dirty} onClick={() => actions.updateReportSettings({ thresholds: t }, "Definitions saved")}>Save</Button></div>}>
         Rules
       </SectionTitle>
       <div className="rounded-lg bg-callout px-4 py-3 text-[13px] leading-relaxed">
-        <b>Red</b> when a milestone or release is more than {eff.redLateDays} working days late, a high risk is open, or a gate was sent back in the last 7 days. <b>Amber</b> when anything is late or work is blocked more than {eff.blockedDays} working days. Otherwise <b>green</b>.
+        <b>Breached</b> when a milestone or release is more than {eff.redLateDays} working days late, a high risk is open, or a gate was sent back in the last 7 days. <b>At risk</b> when anything is late or work is blocked more than {eff.blockedDays} working days. Otherwise <b>on track</b>.
       </div>
       <div className="divide-y divide-line">
-        {row("redLateDays", "Late enough to be red", "Milestones and releases", "working days late")}
+        {row("redLateDays", "Late enough to be breached", "Milestones and releases", "working days late")}
         {row("blockedDays", "Blocked too long", "Items blocked longer than this are exceptions", "working days")}
         {row("gateWaitDays", "Gate waiting too long", "Approval requested and not decided", "working days")}
         {row("kpiTolerance", "KPI below target", "Shortfall against target before it's an exception", "% of target")}
@@ -267,8 +267,8 @@ function Definitions() {
       <div className="flex flex-col gap-2 rounded-lg border border-line px-4 py-3">
         <span className="text-sm font-medium">Threshold alerts</span>
         <label className="flex items-center justify-between gap-3 text-sm">
-          A project turns red
-          <Switch label="Red project alerts" checked={state.reportSettings.alerts.projectRed} onChange={(v) => actions.updateReportSettings({ alerts: { ...state.reportSettings.alerts, projectRed: v } }, "Alerts saved")} />
+          A project becomes breached
+          <Switch label="Breached project alerts" checked={state.reportSettings.alerts.projectRed} onChange={(v) => actions.updateReportSettings({ alerts: { ...state.reportSettings.alerts, projectRed: v } }, "Alerts saved")} />
         </label>
         <label className="flex items-center justify-between gap-3 text-sm">
           A gate waits too long

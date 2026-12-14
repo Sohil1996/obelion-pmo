@@ -7,7 +7,7 @@ import { PermButton } from "@/components/admin/parts";
 import { fmtLimit, fmtMoney, useAdmin } from "@/lib/admin-store";
 import { useStore, uid } from "@/lib/store";
 import { FEATURE_KEYS, FEATURE_LABEL, LIMIT_KEYS, LIMIT_LABEL, type Plan, type PlanVisibility } from "@/lib/admin-types";
-import { Button, ConfirmModal, Drawer, Field, FieldError, Input, Modal, Segmented, Select, Switch, Tag, Textarea, cx } from "@/components/ui";
+import { Button, ConfirmModal, Drawer, Field, FieldError, Input, Modal, Segmented, Select, Switch, Tag, Textarea, cx, PageHeader } from "@/components/ui";
 
 export default function PlansPage() {
   const { state, actions } = useAdmin();
@@ -22,10 +22,7 @@ export default function PlansPage() {
 
   return (
     <AdminPage crumbs={[{ label: "Plans" }]} width="wide" actions={<PermButton perm="plans" variant="primary" onClick={() => setEdit("new")}><Plus size={14} /> New plan</PermButton>}>
-      <div className="flex flex-col gap-1.5">
-        <h1 className="text-[28px] font-bold tracking-[-0.01em]">Plans</h1>
-        <p className="text-[15px] text-muted">What each plan includes and costs. Prices are in {cur}; payments are handled outside Obelion. A plan with tenants can be archived, not deleted.</p>
-      </div>
+      <PageHeader title={<>Plans</>} lead={<>What each plan includes and costs. Prices are in {cur}; payments are handled outside Obelion. A plan with tenants can be archived, not deleted.</>} />
 
       <div className="flex flex-col gap-3">
         {plans.map((p) => {

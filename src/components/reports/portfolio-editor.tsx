@@ -181,7 +181,7 @@ export function PortfolioEditor({ initial, onClose, ownerOnly }: { initial: Draf
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {(
                   [
-                    ["redLateDays", "Red after (days late)"],
+                    ["redLateDays", "Breached after (days late)"],
                     ["blockedDays", "Blocked too long"],
                     ["gateWaitDays", "Gate waiting"],
                     ["kpiTolerance", "KPI tolerance %"],

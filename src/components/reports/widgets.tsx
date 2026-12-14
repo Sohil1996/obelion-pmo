@@ -8,7 +8,7 @@ import type { AppState } from "@/lib/types";
 import { GATE_KEEPER, ITEM_PHASES, RELEASE_PHASES } from "@/lib/types";
 import type { DataCategory, Rag, ExceptionType } from "@/lib/report-types";
 import { EXCEPTION_TYPES } from "@/lib/report-types";
-import { CAT_OF, TYPE_LABEL, addDays, days, fmt, kpiGap, kpiValueAt, outcomeOf, phaseIdx, shipped, tr, visibleEx, type Change, type ReportData } from "@/lib/reporting";
+import { CAT_OF, RAG_LABEL, TYPE_LABEL, addDays, days, fmt, kpiGap, kpiValueAt, outcomeOf, phaseIdx, shipped, tr, visibleEx, type Change, type ReportData } from "@/lib/reporting";
 import { gateChecks } from "@/lib/selectors";
 
 export interface WProps {
@@ -29,7 +29,7 @@ export function RagTag({ rag, lang }: { rag: Rag; lang: "en" | "ar" }) {
   return (
     <Tag tone={RAG_TONE[rag]}>
       <span className="size-1.5 rounded-full" style={{ background: RAG_FILL[rag] }} aria-hidden />
-      {tr(lang, rag)}
+      {tr(lang, RAG_LABEL[rag])}
     </Tag>
   );
 }
@@ -175,9 +175,9 @@ function Summary({ d, hidden, lang }: WProps) {
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
       <Tile label={tr(lang, "Projects")} value={d.projectIds.length} sub={d.prevHealth ? "in scope" : undefined} />
-      <Tile label={tr(lang, "Red")} tone="red" value={r.now} sub={r.sub} />
-      <Tile label={tr(lang, "Amber")} tone="orange" value={a.now} sub={a.sub} />
-      <Tile label={tr(lang, "Green")} tone="green" value={g.now} sub={g.sub} />
+      <Tile label={tr(lang, "Breached")} tone="red" value={r.now} sub={r.sub} />
+      <Tile label={tr(lang, "At risk")} tone="orange" value={a.now} sub={a.sub} />
+      <Tile label={tr(lang, "On track")} tone="green" value={g.now} sub={g.sub} />
       <Tile label={tr(lang, "Exceptions")} value={ex.length} sub={`${fresh} new or worse · ${res} resolved`} />
     </div>
   );
@@ -192,7 +192,7 @@ function HealthTrend({ d, lang }: WProps) {
         {d.trend.map((t, i) => {
           const tot = t.Green + t.Amber + t.Red;
           return (
-            <div key={i} className="flex flex-1 flex-col items-center gap-1" title={tot ? `${t.label}: ${t.Red} red, ${t.Amber} amber, ${t.Green} green` : `${t.label}: no data`}>
+            <div key={i} className="flex flex-1 flex-col items-center gap-1" title={tot ? `${t.label}: ${t.Red} breached, ${t.Amber} at risk, ${t.Green} on track` : `${t.label}: no data`}>
               <div className="flex w-full max-w-[42px] flex-col-reverse gap-[2px]" style={{ height: H }}>
                 {(["Green", "Amber", "Red"] as Rag[]).map((k) =>
                   t[k] ? <div key={k} className="w-full first:rounded-b-none last:rounded-t-[4px]" style={{ height: (t[k] / max) * (H - 6), background: RAG_FILL[k] }} /> : null,
@@ -208,7 +208,7 @@ function HealthTrend({ d, lang }: WProps) {
         {(["Red", "Amber", "Green"] as Rag[]).map((k) => (
           <span key={k} className="inline-flex items-center gap-1.5">
             <span className="size-2 rounded-sm" style={{ background: RAG_FILL[k] }} />
-            {tr(lang, k)}
+            {tr(lang, RAG_LABEL[k])}
           </span>
         ))}
       </div>
@@ -237,7 +237,7 @@ function Heatmap({ d, hidden, lang, drill }: WProps) {
           {rows.map((pid) => (
             <tr key={pid}>
               <td className="py-1 pr-2">
-                <span className="mr-2 inline-block size-2 rounded-full" style={{ background: RAG_FILL[d.health[pid]!] }} aria-label={d.health[pid]} />
+                <span className="mr-2 inline-block size-2 rounded-full" style={{ background: RAG_FILL[d.health[pid]!] }} aria-label={RAG_LABEL[d.health[pid]!]} />
                 <Drill href={`/projects/${pid}`} drill={drill}>
                   {pname(d, pid)}
                 </Drill>
@@ -370,7 +370,7 @@ function Projects({ d, hidden, lang, drill }: WProps) {
                 </td>
                 <td className="px-3 py-2">
                   <RagTag rag={d.health[pid]!} lang={lang} />
-                  {was && was !== d.health[pid] && <span className="ml-1.5 text-xs text-muted">{["Green", "Amber", "Red"].indexOf(d.health[pid]!) > ["Green", "Amber", "Red"].indexOf(was) ? "↓ worse" : "↑ better"} than {prevWord(d)} ({tr(lang, was)})</span>}
+                  {was && was !== d.health[pid] && <span className="ml-1.5 text-xs text-muted">{["Green", "Amber", "Red"].indexOf(d.health[pid]!) > ["Green", "Amber", "Red"].indexOf(was) ? "↓ worse" : "↑ better"} than {prevWord(d)} ({tr(lang, RAG_LABEL[was]).toLowerCase()})</span>}
                 </td>
                 <td className="px-3 py-2">{next ? <>v{next.version} · {next.phase} · {fmt(next.targetDate)}</> : <span className="text-muted">None planned</span>}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{ex.filter((e) => e.projectId === pid && e.type === "overdue").length}</td>
@@ -535,7 +535,7 @@ function KpiBullets({ d, lang }: WProps) {
         );
       })}
       <p className="text-xs text-muted">
-        {lang === "ar" ? "الشريط = الفعلي · الخط = المستهدف" : `Bar = actual · line = target · red when more than ${thr}% short of target.`}
+        {lang === "ar" ? "الشريط = الفعلي · الخط = المستهدف" : `Bar = actual · line = target · breached when more than ${thr}% short of target.`}
       </p>
     </div>
   );
@@ -905,7 +905,7 @@ function ProjectTiles({ d, hidden, lang }: WProps) {
   const was = d.prevHealth?.[pid];
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-      <Tile label="Health" value={<RagTag rag={d.health[pid]!} lang={lang} />} sub={was ? (was === d.health[pid] ? `same as ${prevWord(d)}` : `${was} ${prevWord(d)}`) : tr(lang, "First period")} />
+      <Tile label="Health" value={<RagTag rag={d.health[pid]!} lang={lang} />} sub={was ? (was === d.health[pid] ? `same as ${prevWord(d)}` : `${RAG_LABEL[was]} ${prevWord(d)}`) : tr(lang, "First period")} />
       <Tile label="Items ready or shipped" value={`${done}/${its.length}`} sub={its.length ? `${Math.round((done / its.length) * 100)}%` : undefined} />
       <Tile label="Overdue" value={ex.filter((e) => e.type === "overdue").length} sub="milestones and releases" />
       {!hidden.has("blockers") && <Tile label={tr(lang, "Blocked")} value={its.filter((i) => i.status === "Blocked").length} sub={`${ex.filter((e) => e.type === "blocked").length} past ${d.ctx.thresholds.blockedDays} working days`} />}

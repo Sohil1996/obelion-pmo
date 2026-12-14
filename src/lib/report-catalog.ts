@@ -18,7 +18,7 @@ const PP: ScopeKind[] = ["portfolio", "project"];
 export const WIDGETS: WidgetMeta[] = [
   { id: "narrative", name: "Headline", kind: "Text", description: "Editable paragraph at the top; can be drafted by AI from the data", categories: [], scopes: ALL },
   { id: "tiles.summary", name: "Summary tiles", kind: "Tiles", description: "Projects by health and exceptions, with the change since last period", categories: [], scopes: PP },
-  { id: "chart.healthTrend", name: "Health over time", kind: "Chart", description: "Stacked bars of green, amber and red projects for the last 8 periods", categories: [], scopes: ["portfolio"] },
+  { id: "chart.healthTrend", name: "Health over time", kind: "Chart", description: "Projects on track, at risk and breached for the last 8 periods", categories: [], scopes: ["portfolio"] },
   { id: "chart.heatmap", name: "Where the problems are", kind: "Chart", description: "Projects against schedule, blocked work, gates, KPIs, risks and decisions", categories: [], scopes: ["portfolio"] },
   { id: "table.exceptions", name: "Exceptions", kind: "Table", description: "Every breach grouped by type, with age, change, decision needed and owner", categories: [], scopes: PP },
   { id: "list.resolved", name: "Resolved since last period", kind: "List", description: "What came off the report since last period", categories: [], scopes: PP },

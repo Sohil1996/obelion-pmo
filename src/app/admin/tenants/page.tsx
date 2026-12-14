@@ -11,7 +11,7 @@ import { limitsOf, planOf, tightest, useAdmin } from "@/lib/admin-store";
 import { LIMIT_LABEL, type Tenant, type TenantStatus } from "@/lib/admin-types";
 import { daysBetween, formatDate, relative, todayISO } from "@/lib/dates";
 import { usePersistentState } from "@/lib/hooks";
-import { Chip, EmptyState, Input, Select, cx } from "@/components/ui";
+import { Chip, EmptyState, Input, Select, cx, PageHeader } from "@/components/ui";
 
 const STATUSES: ("All" | TenantStatus)[] = ["All", "Active", "Trial", "Suspended", "Cancelled"];
 
@@ -37,10 +37,7 @@ export default function TenantsPage() {
 
   return (
     <AdminPage crumbs={[{ label: "Tenants" }]} width="wide" actions={<PermButton perm="tenants" variant="primary" onClick={() => setCreating(true)}><Plus size={14} /> New tenant</PermButton>}>
-      <div className="flex flex-col gap-1.5">
-        <h1 className="text-[28px] font-bold tracking-[-0.01em]">Tenants</h1>
-        <p className="text-[15px] text-muted">Every organisation using Obelion. Open one to manage its members, plan, features, keys and branding.</p>
-      </div>
+      <PageHeader title={<>Tenants</>} lead={<>Every organisation using Obelion. Open one to manage its members, plan, features, keys and branding.</>} />
 
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-1.5">

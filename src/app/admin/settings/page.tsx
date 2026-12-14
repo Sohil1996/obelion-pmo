@@ -7,7 +7,7 @@ import { KeyVal, Panel, PermButton } from "@/components/admin/parts";
 import { useAdmin } from "@/lib/admin-store";
 import { useStore } from "@/lib/store";
 import type { PlatformSettings } from "@/lib/admin-types";
-import { Button, ConfirmModal, Field, Input, Segmented, Select, Switch, Textarea, cx } from "@/components/ui";
+import { Button, ConfirmModal, Field, Input, Segmented, Select, Switch, Textarea, cx, PageHeader } from "@/components/ui";
 
 export default function AdminSettingsPage() {
   const { state, actions, can } = useAdmin();
@@ -35,10 +35,7 @@ export default function AdminSettingsPage() {
 
   return (
     <AdminPage crumbs={[{ label: "Settings" }]}>
-      <div className="flex flex-col gap-1.5">
-        <h1 className="text-[28px] font-bold tracking-[-0.01em]">Platform settings</h1>
-        <p className="text-[15px] text-muted">Defaults and switches that apply to every tenant.{!ok && " Only a super admin can change them."}</p>
-      </div>
+      <PageHeader title={<>Platform settings</>} lead={<>Defaults and switches that apply to every tenant.{!ok && " Only a super admin can change them."}</>} />
 
       <Panel title="New tenants">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

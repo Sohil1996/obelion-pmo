@@ -138,7 +138,7 @@ function LoginForm() {
                       <Avatar name={u.name} tone={u.tone} size={28} />
                       <span className="min-w-0 flex-1">
                         <span className="block text-[13px] font-medium">{u.name}</span>
-                        <span className="block text-xs text-muted">{[u.role === "Owner" || u.role === "Admin" ? `Workspace ${u.role.toLowerCase()}` : u.role, u.title].filter((x, i, a) => x && a.indexOf(x) === i && !(i === 1 && x.toLowerCase() === a[0]!.toLowerCase())).join(" · ")}</span>
+                        <span className="block text-xs text-muted">{u.role === "Owner" || u.role === "Admin" ? `Workspace ${u.role.toLowerCase()}` : u.role}</span>
                       </span>
                       <ArrowRight size={14} className="text-faint opacity-0 transition-opacity group-hover:opacity-100" />
                     </button>

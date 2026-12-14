@@ -3,7 +3,7 @@ import { toISO, todayISO } from "./dates";
 import { SYSTEM_TEMPLATES, WIDGETS } from "./report-catalog";
 import { SYSTEM_THRESHOLDS } from "./reporting";
 
-export const ADMIN_SEED_VERSION = 4;
+export const ADMIN_SEED_VERSION = 5;
 
 /** Dates relative to today so trials, renewals and "last active" stay meaningful. */
 const day = (n: number) => {
@@ -34,7 +34,7 @@ const tenants: Tenant[] = [
   { id: "t-riyadh", name: "Riyadh Municipality PMO", slug: "rmpmo", status: "Active", planId: "pl-enterprise", cycle: "Yearly", renewalDate: day(190), trialEndsAt: null, billingRef: "Contract RM-PMO-2026", billingNotes: "", createdAt: "2026-01-20", lastActiveAt: day(-1), usage: U(214, 38, 12, 96, 4210, 52100, 140, 12), limitOverrides: {}, featureOverrides: {}, branding: { appName: "RM PMO", color: "#1f6f43", hidePoweredBy: true, logo: null }, integrations: { githubOrg: null, aiProvider: "Azure OpenAI", aiModel: "gpt-4.1", emailFrom: "pmo@rm.gov.sa" } },
   { id: "t-nahdi", name: "Nahdi Logistics", slug: "nahdi", status: "Active", planId: "pl-business", cycle: "Monthly", renewalDate: day(12), trialEndsAt: null, billingRef: "Bank transfer, monthly", billingNotes: "Pays on the 26th.", createdAt: "2026-05-11", lastActiveAt: day(-2), usage: U(41, 9, 4, 18, 620, 6100, 22, 3), limitOverrides: {}, featureOverrides: {}, branding: brand("Nahdi PMO", "#b4532a"), integrations: integ("nahdi-log") },
   { id: "t-noor", name: "Al Noor Schools", slug: "alnoor", status: "Active", planId: "pl-team", cycle: "Yearly", renewalDate: day(95), trialEndsAt: null, billingRef: "Invoice AN-2026-03", billingNotes: "", createdAt: "2026-04-03", lastActiveAt: day(-1), usage: U(19, 9, 3, 22, 410, 1520, 6, 2), limitOverrides: {}, featureOverrides: {}, branding: brand("Al Noor Projects", "#6b3fa0"), integrations: integ(null) },
-  { id: "t-tamkeen", name: "Tamkeen Ventures", slug: "tamkeen", status: "Trial", planId: "pl-team", cycle: "Monthly", renewalDate: null, trialEndsAt: day(5), billingRef: "", billingNotes: "Trial from the Riyadh Tech Week demo.", createdAt: day(-9), lastActiveAt: day(0), usage: U(6, 2, 1, 2, 38, 210, 0.4, 0), limitOverrides: {}, featureOverrides: {}, branding: brand("Tamkeen Ventures", "#0790a8"), integrations: integ(null) },
+  { id: "t-northwind", name: "Northwind Ventures", slug: "northwind", status: "Trial", planId: "pl-team", cycle: "Monthly", renewalDate: null, trialEndsAt: day(5), billingRef: "", billingNotes: "Trial from the Riyadh Tech Week demo.", createdAt: day(-9), lastActiveAt: day(0), usage: U(6, 2, 1, 2, 38, 210, 0.4, 0), limitOverrides: {}, featureOverrides: {}, branding: brand("Northwind Ventures", "#0790a8"), integrations: integ(null) },
   { id: "t-sahab", name: "Sahab Digital", slug: "sahab", status: "Active", planId: "pl-free", cycle: "Monthly", renewalDate: null, trialEndsAt: null, billingRef: "", billingNotes: "", createdAt: "2026-06-21", lastActiveAt: day(-41), usage: U(3, 2, 1, 3, 54, 12, 0.2, 0), limitOverrides: {}, featureOverrides: {}, branding: brand("Sahab Digital", "#10201c"), integrations: integ(null) },
   { id: "t-masar", name: "Masar Consulting", slug: "masar", status: "Suspended", statusReason: "Contract paused by the customer until budget approval.", planId: "pl-team", cycle: "Yearly", renewalDate: day(30), trialEndsAt: null, billingRef: "Contract MSR-01", billingNotes: "Paused, not cancelled. Expect a decision in January.", createdAt: "2026-02-14", lastActiveAt: day(-22), usage: U(14, 6, 5, 11, 290, 0, 4, 1), limitOverrides: { aiCalls: 4000 }, featureOverrides: {}, branding: brand("Masar", "#3d4b47"), integrations: integ(null) },
   { id: "t-qimma", name: "Qimma Retail", slug: "qimma", status: "Cancelled", statusReason: "Moved to an in-house tool.", planId: "pl-starter", cycle: "Monthly", renewalDate: null, trialEndsAt: null, billingRef: "", billingNotes: "Data export sent 2 Nov.", createdAt: "2025-11-08", lastActiveAt: day(-63), usage: U(8, 4, 2, 9, 180, 0, 2, 0), limitOverrides: {}, featureOverrides: {}, branding: brand("Qimma PMO", "#ff6f59"), integrations: integ(null) },
@@ -46,7 +46,7 @@ const names: Record<string, [string, string, TenantUser["role"]][]> = {
   "t-riyadh": [["Eng. Paul Walker", "p.walker@rm.gov.sa", "Owner"], ["Nina Patel", "n.patel@rm.gov.sa", "Admin"], ["Ben Carter", "b.carter@rm.gov.sa", "Member"]],
   "t-nahdi": [["Daniel Scott", "daniel@nahdi-log.com", "Owner"], ["Kate Miller", "kate@nahdi-log.com", "Admin"], ["Tom Harris", "tom@nahdi-log.com", "Member"]],
   "t-noor": [["Mike Johnson", "mike@alnoor.edu.sa", "Owner"], ["Chris Lee", "chris@alnoor.edu.sa", "Member"]],
-  "t-tamkeen": [["Sam Wilson", "sam@tamkeen.vc", "Owner"], ["Anna White", "anna@tamkeen.vc", "Member"]],
+  "t-northwind": [["Sam Wilson", "sam@northwind.vc", "Owner"], ["Anna White", "anna@northwind.vc", "Member"]],
   "t-sahab": [["Ethan Hall", "ethan@sahab.io", "Owner"]],
   "t-masar": [["Lucy Green", "lucy@masar.sa", "Owner"], ["Grace Kim", "grace@masar.sa", "Admin"]],
   "t-qimma": [["Mark Taylor", "mark@qimma.sa", "Owner"]],
@@ -79,7 +79,7 @@ const audit: AuditEntry[] = [
   { id: "au2", at: at(-1, 16, 40), actorId: "a-omar", tenantId: "t-nahdi", action: "Changed billing cycle", detail: "Billing cycle", before: "Yearly", after: "Monthly", reason: "Customer request, email 11 Dec" },
   { id: "au3", at: at(-2, 11, 5), actorId: "a-sami", tenantId: "t-masar", action: "Suspended tenant", detail: "Masar Consulting", before: "Active", after: "Suspended", reason: "Contract paused by the customer until budget approval." },
   { id: "au4", at: at(-2, 10, 0), actorId: "a-sami", tenantId: "t-masar", action: "Changed limit", detail: "AI calls / month", before: "2,000", after: "4,000", reason: "Goodwill during onboarding" },
-  { id: "au5", at: at(-9, 14, 20), actorId: "a-sami", tenantId: "t-tamkeen", action: "Created tenant", detail: "Tamkeen Ventures on Team (trial, 14 days)" },
+  { id: "au5", at: at(-9, 14, 20), actorId: "a-sami", tenantId: "t-northwind", action: "Created tenant", detail: "Northwind Ventures on Team (trial, 14 days)" },
   { id: "au6", at: at(-12, 12, 0), actorId: "a-omar", tenantId: null, action: "Edited plan", detail: "Business", before: "22 SAR / month", after: "25 SAR / month", reason: "2027 price list" },
   { id: "au7", at: at(-20, 15, 30), actorId: "a-sami", tenantId: "t-riyadh", action: "Created API key", detail: "ServiceNow sync (read, write)" },
   { id: "au8", at: at(-40, 9, 0), actorId: "a-sami", tenantId: "t-qimma", action: "Cancelled tenant", detail: "Qimma Retail", before: "Active", after: "Cancelled", reason: "Moved to an in-house tool." },

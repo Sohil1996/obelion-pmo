@@ -269,6 +269,9 @@ export function exceptionsAt(ctx: Ctx, projectIds: string[], at: string, thr = c
   return out;
 }
 
+/** Plain-language health labels shown to people (internally Green / Amber / Red). */
+export const RAG_LABEL: Record<Rag, string> = { Green: "On track", Amber: "At risk", Red: "Breached" };
+
 /** Green / Amber / Red for one project, from its exceptions and the tenant's rules. */
 export function healthOf(ctx: Ctx, pid: string, ex: Exception[] | SnapException[], at: string, thr = ctx.thresholds): Rag {
   const mine = ex.filter((e) => e.projectId === pid);
@@ -469,10 +472,10 @@ export function draftNarrative(t: ReportTemplate, d: ReportData, hidden: Set<Dat
     const pid = d.projectIds[0]!;
     const was = d.prevHealth?.[pid];
     const top = visible.find((e) => e.severity === "high") ?? visible[0];
-    return `${name(pid)} is ${d.health[pid]!.toLowerCase()}${was ? (was === d.health[pid] ? `, same as ${lastP}` : `, ${was.toLowerCase()} ${lastP}`) : ""}. ${visible.length ? `${visible.length} exception${visible.length === 1 ? "" : "s"} need attention${top ? `; first: ${top.title.charAt(0).toLowerCase()}${top.title.slice(1)}` : ""}.` : "Nothing is past its thresholds."}`;
+    return `${name(pid)} is ${RAG_LABEL[d.health[pid]!].toLowerCase()}${was ? (was === d.health[pid] ? `, same as ${lastP}` : `, ${RAG_LABEL[was].toLowerCase()} ${lastP}`) : ""}. ${visible.length ? `${visible.length} exception${visible.length === 1 ? "" : "s"} need attention${top ? `; first: ${top.title.charAt(0).toLowerCase()}${top.title.slice(1)}` : ""}.` : "Nothing is past its thresholds."}`;
   }
   if (kind === "sys-promise") return "How the dates we reported compare with what happened. Bars to the right are slips.";
-  return `${red.length} of ${d.projectIds.length} project${d.projectIds.length === 1 ? " is" : "s are"} red${prevRed !== null ? ` (${red.length - prevRed >= 0 ? "+" : ""}${red.length - prevRed} since ${lastP})` : ""}. ${visible.length} exception${visible.length === 1 ? "" : "s"} need a decision${worse.length ? `; ${worse.length} new or worse` : ""}${d.resolved.length ? `, and ${d.resolved.length} resolved since ${lastP}` : ""}.${red.length ? ` Most urgent: ${name(red[0]!)}.` : ""}`;
+  return `${red.length} of ${d.projectIds.length} project${d.projectIds.length === 1 ? " has" : "s have"} breached${prevRed !== null ? ` (${red.length - prevRed >= 0 ? "+" : ""}${red.length - prevRed} since ${lastP})` : ""}. ${visible.length} exception${visible.length === 1 ? "" : "s"} need a decision${worse.length ? `; ${worse.length} new or worse` : ""}${d.resolved.length ? `, and ${d.resolved.length} resolved since ${lastP}` : ""}.${red.length ? ` Most urgent: ${name(red[0]!)}.` : ""}`;
 }
 
 /* ── Arabic labels for report content ───────── */
@@ -480,7 +483,7 @@ export function draftNarrative(t: ReportTemplate, d: ReportData, hidden: Set<Dat
 const AR: Record<string, string> = {
   "Portfolio Exceptions": "استثناءات المحفظة", "Gate Compliance": "الالتزام بالبوابات", "Client Update": "تحديث العميل", "Release Readiness": "جاهزية الإصدار", "KPI Performance": "أداء مؤشرات الأداء", "Promise vs Outcome": "الوعد مقابل النتيجة", "Project Status": "حالة المشروع",
   Summary: "الملخص", "Health over time": "الحالة عبر الزمن", "Where the problems are": "مواضع المشكلات", Exceptions: "الاستثناءات", "Resolved since last period": "ما تم حله منذ الفترة السابقة", Headline: "العنوان الرئيسي",
-  Projects: "المشاريع", Red: "أحمر", Amber: "برتقالي", Green: "أخضر", "On track": "على المسار", Project: "المشروع", "What's wrong": "المشكلة", Open: "مفتوح منذ", Change: "التغيّر", "Decision needed": "القرار المطلوب", Owner: "المسؤول",
+  Projects: "المشاريع", Breached: "متجاوز", "At risk": "معرّض للخطر", "On track": "على المسار", Project: "المشروع", "What's wrong": "المشكلة", Open: "مفتوح منذ", Change: "التغيّر", "Decision needed": "القرار المطلوب", Owner: "المسؤول",
   New: "جديد", Worse: "أسوأ", Same: "كما هو", Better: "أفضل", "First period": "الفترة الأولى", days: "يوم", "No exceptions": "لا توجد استثناءات", Period: "الفترة", "Compared with": "مقارنة مع", "Prepared": "أُعدّ في",
   "Overdue milestones and work": "معالم وأعمال متأخرة", "Blocked too long": "متوقف لفترة طويلة", "Gates waiting for approval": "بوابات بانتظار الموافقة", "KPIs below target": "مؤشرات دون المستهدف", "High risks and issues": "مخاطر وقضايا عالية", "Decisions past due": "قرارات متأخرة",
   "Summary tiles": "مؤشرات الملخص", "Projects at a glance": "المشاريع في لمحة", "Gate tiles": "مؤشرات البوابات", "Days in each phase": "الأيام في كل مرحلة", "First-pass gate rate": "نسبة اجتياز البوابات من أول مرة", "Gate funnel": "مسار البوابات", "Gates waiting": "بوابات بالانتظار", "KPIs: actual vs target": "المؤشرات: الفعلي مقابل المستهدف", "KPI trends": "اتجاهات المؤشرات", "KPI gap ranking": "ترتيب فجوات المؤشرات", "Readiness score": "درجة الجاهزية", "Gate checklist": "قائمة فحص البوابة", "Scope burn-up": "تقدم النطاق", "Release items": "عناصر الإصدار", "Milestone timeline": "الجدول الزمني للمعالم", "Deliverables progress": "تقدم المخرجات", "Promised vs actual dates": "التواريخ الموعودة مقابل الفعلية", "Forecast accuracy": "دقة التوقعات", "Project tiles": "مؤشرات المشروع", "Work by phase": "العمل حسب المرحلة", "Requirements readiness": "جاهزية المتطلبات", "Top risks": "أهم المخاطر", "Decisions this period": "قرارات هذه الفترة",
@@ -522,7 +525,7 @@ export function alertsOf(ctx: Ctx, on: { projectRed: boolean; gateWaiting: boole
   if (on.projectRed)
     pids.forEach((p) => {
       if (healthOf(ctx, p, ex, at) === "Red" && last && last.health[p] && last.health[p] !== "Red")
-        out.push({ key: `red:${p}`, kind: "projectRed", projectId: p, text: `${ctx.projects.find((x) => x.id === p)?.name} turned red (was ${last.health[p]!.toLowerCase()} on ${fmt(last.periodEnd, false)})`, href: `/projects/${p}`, at });
+        out.push({ key: `red:${p}`, kind: "projectRed", projectId: p, text: `${ctx.projects.find((x) => x.id === p)?.name} breached (was ${RAG_LABEL[last.health[p]!].toLowerCase()} on ${fmt(last.periodEnd, false)})`, href: `/projects/${p}`, at });
     });
   if (on.gateWaiting)
     ex.filter((e) => e.type === "gate").forEach((e) => out.push({ key: `gate:${e.key}`, kind: "gateWaiting", projectId: e.projectId, text: `${ctx.projects.find((x) => x.id === e.projectId)?.name}: ${e.title.charAt(0).toLowerCase()}${e.title.slice(1)}`, href: e.href, at }));

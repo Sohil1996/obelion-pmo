@@ -10,18 +10,15 @@ import { useStore } from "@/lib/store";
 import type { AdminRole, TenantUser } from "@/lib/admin-types";
 import { relative } from "@/lib/dates";
 import { usePersistentState } from "@/lib/hooks";
-import { Button, ConfirmModal, EmptyState, Field, FieldError, InlineSelect, Input, Menu, MenuItem, Modal, Segmented, Select, Tag } from "@/components/ui";
+import { Button, ConfirmModal, EmptyState, Field, FieldError, InlineSelect, Input, Menu, MenuItem, Modal, Segmented, Select, Tag, PageHeader, Tabs } from "@/components/ui";
 
 export default function PeoplePage() {
   const [view, setView] = usePersistentState<"users" | "admins">("admin:people:view", "users");
   const { state } = useAdmin();
   return (
     <AdminPage crumbs={[{ label: "People" }]} width="wide">
-      <div className="flex flex-col gap-1.5">
-        <h1 className="text-[28px] font-bold tracking-[-0.01em]">People</h1>
-        <p className="text-[15px] text-muted">Find anyone on the platform, reset access, and manage who can use this console.</p>
-      </div>
-      <Segmented label="People" value={view} onChange={setView} options={[{ id: "users", label: <>All users <span className="text-faint">{state.users.length}</span></> }, { id: "admins", label: <>Platform admins <span className="text-faint">{state.admins.length}</span></> }]} />
+      <PageHeader title={<>People</>} lead={<>Find anyone on the platform, reset access, and manage who can use this console.</>} />
+      <Tabs label="People" value={view} onChange={setView} tabs={[{ id: "users", label: "All users", count: state.users.length }, { id: "admins", label: "Platform admins", count: state.admins.length }]} className="-mb-3" />
       {view === "users" ? <AllUsers /> : <Admins />}
     </AdminPage>
   );

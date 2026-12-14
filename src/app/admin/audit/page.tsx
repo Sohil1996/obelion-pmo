@@ -6,7 +6,7 @@ import { AdminPage } from "@/components/admin/shell";
 import { AuditList } from "@/components/admin/audit-list";
 import { useAdmin } from "@/lib/admin-store";
 import { useStore } from "@/lib/store";
-import { Button, Input, Select } from "@/components/ui";
+import { Button, Input, Select, PageHeader } from "@/components/ui";
 
 export default function AuditPage() {
   const { state } = useAdmin();
@@ -30,10 +30,7 @@ export default function AuditPage() {
   };
   return (
     <AdminPage crumbs={[{ label: "Audit log" }]} width="wide" actions={<Button onClick={exportCsv}><Download size={14} /> Export CSV</Button>}>
-      <div className="flex flex-col gap-1.5">
-        <h1 className="text-[28px] font-bold tracking-[-0.01em]">Audit log</h1>
-        <p className="text-[15px] text-muted">Every action taken in this console: who, what, when, what changed and why. Entries can&apos;t be edited or deleted.</p>
-      </div>
+      <PageHeader title={<>Audit log</>} lead={<>Every action taken in this console: who, what, when, what changed and why. Entries can&apos;t be edited or deleted.</>} />
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[200px] flex-1">
           <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-faint" />

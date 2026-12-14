@@ -85,7 +85,7 @@ function TenantPage() {
         <div className="flex flex-wrap items-center gap-3">
           <span className="flex size-10 items-center justify-center rounded-lg text-lg font-bold text-white" style={{ background: t.branding.color }}>{t.name[0]}</span>
           <div className="min-w-0 flex-1">
-            <h1 className="text-[28px] font-bold leading-tight tracking-[-0.01em]">{t.name}</h1>
+            <h1 className="text-[30px] font-bold leading-tight tracking-[-0.02em] sm:text-[34px]">{t.name}</h1>
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
               <TenantStatusTag status={t.status} />
               <PlanTag name={planOf(admin.state, t).name} />
