@@ -78,7 +78,7 @@ export function slugify(s: string): string {
 /* ── Permissions ──────────────────────────────── */
 
 export type AdminPerm = "tenants" | "billing" | "plans" | "support" | "users" | "admins" | "settings";
-const PERMS: Record<AdminRole, AdminPerm[]> = {
+export const PERMS: Record<AdminRole, AdminPerm[]> = {
   "Super admin": ["tenants", "billing", "plans", "support", "users", "admins", "settings"],
   Support: ["support", "users"],
   Billing: ["billing", "plans"],
@@ -311,20 +311,20 @@ function useAdminStoreImpl() {
           const to = st.plans.find((x) => x.id === moveTo);
           return log(
             { ...st, plans: st.plans.map((x) => (x.id === id ? { ...x, archived: true, visibility: "Legacy" } : x)), tenants: moveTo ? st.tenants.map((t) => (t.planId === id && t.status !== "Cancelled" ? { ...t, planId: moveTo } : t)) : st.tenants },
-            { tenantId: null, action: "Archived plan", detail: p.name + (to && moving.length ? `; moved ${moving.length} tenant${moving.length === 1 ? "" : "s"} to ${to.name}` : "") },
+            { tenantId: null, action: "Deactivated plan", detail: p.name + (to && moving.length ? `; moved ${moving.length} tenant${moving.length === 1 ? "" : "s"} to ${to.name}` : "") },
           );
         });
       },
       restorePlan(id: string) {
-        mutate((st) => log({ ...st, plans: st.plans.map((x) => (x.id === id ? { ...x, archived: false, visibility: "Hidden" } : x)) }, { tenantId: null, action: "Restored plan", detail: st.plans.find((x) => x.id === id)!.name }));
+        mutate((st) => log({ ...st, plans: st.plans.map((x) => (x.id === id ? { ...x, archived: false, visibility: "Public" } : x)) }, { tenantId: null, action: "Activated plan", detail: st.plans.find((x) => x.id === id)!.name }));
       },
       deletePlan(id: string) {
         mutate((st) => log({ ...st, plans: st.plans.filter((x) => x.id !== id) }, { tenantId: null, action: "Deleted plan", detail: st.plans.find((x) => x.id === id)!.name }));
       },
 
       /* Platform admins */
-      inviteAdmin(name: string, email: string, role: AdminRole) {
-        mutate((st) => log({ ...st, admins: [...st.admins, { id: uid("a"), name, email, password: "demo1234", role, status: "Invited", lastActiveAt: null }] }, { tenantId: null, action: "Invited platform admin", detail: `${name} (${email}) as ${role}` }));
+      inviteAdmin(name: string, email: string, role: AdminRole, password = "demo1234") {
+        mutate((st) => log({ ...st, admins: [...st.admins, { id: uid("a"), name, email, password, role, status: "Active", lastActiveAt: null }] }, { tenantId: null, action: "Added platform admin", detail: `${name} (${email}) as ${role}` }));
       },
       setAdminRole(id: string, role: AdminRole) {
         mutate((st) => {

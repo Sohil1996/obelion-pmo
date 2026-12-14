@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Archive, Check, Minus, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Check, Pencil, Plus, Trash2 } from "lucide-react";
 import { AdminPage } from "@/components/admin/shell";
 import { PermButton } from "@/components/admin/parts";
 import { fmtLimit, fmtMoney, useAdmin } from "@/lib/admin-store";
@@ -10,19 +10,19 @@ import { FEATURE_KEYS, FEATURE_LABEL, LIMIT_KEYS, LIMIT_LABEL, type Plan, type P
 import { Button, ConfirmModal, Drawer, Field, FieldError, Input, Modal, Segmented, Select, Switch, Tag, Textarea, cx, PageHeader } from "@/components/ui";
 
 export default function PlansPage() {
-  const { state, actions } = useAdmin();
+  const { state, actions, can } = useAdmin();
   const { toast } = useStore();
   const cur = state.settings.currency;
   const [edit, setEdit] = useState<Plan | "new" | null>(null);
   const [archive, setArchive] = useState<Plan | null>(null);
   const [del, setDel] = useState<Plan | null>(null);
-  const [showArchived, setShowArchived] = useState(false);
-  const plans = state.plans.filter((p) => showArchived || !p.archived);
+  // Every plan is listed; inactive ones last, so they can be switched back on.
+  const plans = [...state.plans].sort((a, b) => Number(a.archived) - Number(b.archived));
   const count = (id: string) => state.tenants.filter((t) => t.planId === id && t.status !== "Cancelled").length;
 
   return (
     <AdminPage crumbs={[{ label: "Plans" }]} width="wide" actions={<PermButton perm="plans" variant="primary" onClick={() => setEdit("new")}><Plus size={14} /> New plan</PermButton>}>
-      <PageHeader title={<>Plans</>} lead={<>What each plan includes and costs. Prices are in {cur}; payments are handled outside Obelion. A plan with tenants can be archived, not deleted.</>} />
+      <PageHeader title={<>Plans</>} lead={<>What each plan includes and costs. Prices are in {cur}; payments are handled outside Obelion. Switch a plan off to stop offering it; a plan with tenants can be deactivated but not deleted.</>} />
 
       <div className="flex flex-col gap-3">
         {plans.map((p) => {
@@ -34,7 +34,7 @@ export default function PlansPage() {
               <div className="flex flex-col gap-1.5 lg:border-r lg:border-line lg:pr-6">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-lg font-semibold">{p.name}</h2>
-                  {p.archived ? <Tag>Archived</Tag> : p.visibility !== "Public" ? <Tag tone={p.visibility === "Legacy" ? "orange" : "gray"}>{p.visibility}</Tag> : null}
+                  {p.archived ? <Tag>Inactive</Tag> : p.visibility !== "Public" ? <Tag tone={p.visibility === "Legacy" ? "orange" : "gray"}>{p.visibility}</Tag> : null}
                 </div>
                 <p className="text-[13px] leading-snug text-muted">{p.description}</p>
                 <div className="mt-1.5 flex items-baseline gap-1.5">
@@ -53,27 +53,25 @@ export default function PlansPage() {
                     </div>
                   ))}
                 </dl>
-                <ul className="flex flex-wrap gap-1.5 border-t border-line pt-3" aria-label="Features">
-                  {FEATURE_KEYS.map((f) => (
-                    <li key={f} className={cx("inline-flex h-[22px] items-center gap-1 rounded px-2 text-xs font-medium", p.features[f] ? "bg-tone-green-bg text-tone-green" : "text-faint line-through decoration-faint/60")}>
-                      {p.features[f] ? <Check size={12} /> : <Minus size={12} />}
+                <ul className="flex flex-wrap gap-1.5 border-t border-line pt-3" aria-label="Included features">
+                  {FEATURE_KEYS.filter((f) => p.features[f]).map((f) => (
+                    <li key={f} className="inline-flex h-[22px] items-center gap-1 rounded bg-tone-green-bg px-2 text-xs font-medium text-tone-green">
+                      <Check size={12} />
                       {FEATURE_LABEL[f].label}
                     </li>
                   ))}
+                  {!FEATURE_KEYS.some((f) => p.features[f]) && <li className="text-xs text-muted">Core features only</li>}
                 </ul>
               </div>
               {/* Tenants and actions */}
               <div className="flex items-center gap-2 lg:flex-col lg:items-end lg:gap-3">
                 <span className="flex-1 whitespace-nowrap text-[13px] text-muted lg:flex-none">{n} tenant{n === 1 ? "" : "s"}</span>
+                <label className="flex items-center gap-2 text-[13px]">
+                  <span className={p.archived ? "text-muted" : undefined}>{p.archived ? "Inactive" : "Active"}</span>
+                  <Switch label={`${p.name} active`} checked={!p.archived} disabled={!can("plans")} onChange={(on) => (on ? (actions.restorePlan(p.id), toast(`${p.name} is active · new tenants can be put on it`)) : setArchive(p))} />
+                </label>
                 <div className="flex items-center gap-1.5">
-                  {p.archived ? (
-                    <PermButton perm="plans" size="sm" onClick={() => { actions.restorePlan(p.id); toast(`${p.name} restored as hidden`); }}><RotateCcw size={13} /> Restore</PermButton>
-                  ) : (
-                    <>
-                      <PermButton perm="plans" size="sm" onClick={() => setEdit(p)} aria-label={`Edit ${p.name}`}><Pencil size={13} /> Edit</PermButton>
-                      <PermButton perm="plans" size="sm" variant="ghost" onClick={() => setArchive(p)} aria-label={`Archive ${p.name}`} title="Archive"><Archive size={13} /></PermButton>
-                    </>
-                  )}
+                  {!p.archived && <PermButton perm="plans" size="sm" onClick={() => setEdit(p)} aria-label={`Edit ${p.name}`}><Pencil size={13} /> Edit</PermButton>}
                   {n === 0 && p.archived && <PermButton perm="plans" size="sm" variant="danger" onClick={() => setDel(p)} aria-label={`Delete ${p.name}`}><Trash2 size={13} /></PermButton>}
                 </div>
               </div>
@@ -81,9 +79,6 @@ export default function PlansPage() {
           );
         })}
       </div>
-      {state.plans.some((p) => p.archived) && (
-        <button type="button" onClick={() => setShowArchived((x) => !x)} className="self-start text-[13px] text-link hover:underline">{showArchived ? "Hide archived plans" : `Show archived plans (${state.plans.filter((p) => p.archived).length})`}</button>
-      )}
 
       <PlanEditor plan={edit} onClose={() => setEdit(null)} />
       <ArchiveModal plan={archive} onClose={() => setArchive(null)} />
@@ -182,9 +177,9 @@ function ArchiveModal({ plan, onClose }: { plan: Plan | null; onClose: () => voi
   const [to, setTo] = useState<string>("keep");
   useEffect(() => setTo("keep"), [plan]);
   return (
-    <Modal open={!!plan} onClose={onClose} title={`Archive ${plan?.name}?`} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={() => { actions.archivePlan(plan!.id, to === "keep" ? null : to); toast(`${plan!.name} archived`); onClose(); }}>Archive plan</Button></>}>
+    <Modal open={!!plan} onClose={onClose} title={`Deactivate ${plan?.name}?`} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={() => { actions.archivePlan(plan!.id, to === "keep" ? null : to); toast(`${plan!.name} is inactive`); onClose(); }}>Deactivate plan</Button></>}>
       <div className="flex flex-col gap-4">
-        <p className="text-sm text-muted">Archived plans can&apos;t be chosen for new tenants.{n === 0 ? " No tenant uses it." : ` ${n} tenant${n === 1 ? "" : "s"} use it.`}</p>
+        <p className="text-sm text-muted">Inactive plans can&apos;t be chosen for new tenants. You can switch it back on any time.{n === 0 ? " No tenant uses it." : ` ${n} tenant${n === 1 ? "" : "s"} use it.`}</p>
         {n > 0 && (
           <Field label="Tenants on this plan">
             {(id) => (

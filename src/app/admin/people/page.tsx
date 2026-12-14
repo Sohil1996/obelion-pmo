@@ -17,9 +17,9 @@ export default function PeoplePage() {
   const [view, setView] = usePersistentState<"users" | "admins">("admin:people:view", "users");
   const { state } = useAdmin();
   return (
-    <AdminPage crumbs={[{ label: "People" }]} width="wide">
-      <PageHeader title={<>People</>} lead={<>Find anyone on the platform, reset access, and manage who can use this console.</>} />
-      <Tabs label="People" value={view} onChange={setView} tabs={[{ id: "users", label: "All users", count: state.users.length }, { id: "admins", label: "Platform admins", count: state.admins.length }]} className="-mb-3" />
+    <AdminPage crumbs={[{ label: "Users" }]} width="wide">
+      <PageHeader title={<>Users</>} lead={<>Find anyone on the platform, reset access, and manage who can use this console.</>} />
+      <Tabs label="Users" value={view} onChange={setView} tabs={[{ id: "users", label: "Tenant users", count: state.users.length }, { id: "admins", label: "Platform admins", count: state.admins.length }]} className="-mb-3" />
       {view === "users" ? <AllUsers /> : <Admins />}
     </AdminPage>
   );
@@ -116,7 +116,7 @@ function Admins() {
       </div>
       <div className="flex items-center gap-3">
         <p className="flex-1 text-[13px] text-muted">Everyone who can sign in to this console. There must always be at least one super admin.</p>
-        <PermButton perm="admins" variant="primary" onClick={() => setInvite(true)}><Plus size={14} /> Invite admin</PermButton>
+        <PermButton perm="admins" variant="primary" onClick={() => setInvite(true)}><Plus size={14} /> Add admin</PermButton>
       </div>
       <div className="overflow-x-auto rounded-lg border border-line">
         <table className="w-full min-w-[640px] text-[13px]">
@@ -159,24 +159,25 @@ function Admins() {
 function InviteAdmin({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { state, actions } = useAdmin();
   const { toast } = useStore();
-  const [f, setF] = useState({ name: "", email: "", role: "Support" as AdminRole });
+  const [f, setF] = useState({ name: "", email: "", password: "", role: "Support" as AdminRole });
   const [tried, setTried] = useState(false);
   useEffect(() => {
     if (open) {
-      setF({ name: "", email: "", role: "Support" });
+      setF({ name: "", email: "", password: "", role: "Support" });
       setTried(false);
     }
   }, [open]);
   const emailErr = !/^\S+@\S+\.\S+$/.test(f.email.trim()) ? "Enter a valid email" : state.admins.some((a) => a.email.toLowerCase() === f.email.trim().toLowerCase()) ? "Already an admin" : null;
   return (
-    <Modal open={open} onClose={onClose} title="Invite a platform admin" footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={() => { setTried(true); if (!f.name.trim() || emailErr) return; actions.inviteAdmin(f.name.trim(), f.email.trim(), f.role); toast(`Invite sent to ${f.email.trim()}`, { tone: "success" }); onClose(); }}>Send invite</Button></>}>
+    <Modal open={open} onClose={onClose} title="Add a platform admin" footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={() => { setTried(true); if (!f.name.trim() || emailErr || f.password.length < 8) return; actions.inviteAdmin(f.name.trim(), f.email.trim(), f.role, f.password); toast(`${f.name.trim()} can sign in now`, { tone: "success" }); onClose(); }}>Add admin</Button></>}>
       <div className="flex flex-col gap-4">
         <Field label="Name">{(id) => <><Input id={id} autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /><FieldError>{tried && !f.name.trim() && "Enter a name"}</FieldError></>}</Field>
         <Field label="Email">{(id) => <><Input id={id} type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /><FieldError>{tried && emailErr}</FieldError></>}</Field>
+        <Field label="Password" hint="At least 8 characters. Share it with them securely.">{(id) => <><Input id={id} type="text" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /><FieldError>{tried && f.password.length < 8 && "At least 8 characters"}</FieldError></>}</Field>
         <Field label="Role" hint={ROLE_SUMMARY[f.role]}>
-          {() => <Segmented<AdminRole> label="Role" value={f.role} onChange={(v) => setF({ ...f, role: v })} options={[{ id: "Support", label: "Support" }, { id: "Billing", label: "Billing" }, { id: "Super admin", label: "Super admin" }]} />}
+          {(id) => <Select id={id} value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as AdminRole })}><option>Support</option><option>Billing</option><option>Super admin</option></Select>}
         </Field>
-        <p className="text-xs text-muted">They sign in on the same page as everyone else, then choose Platform admin.</p>
+        <p className="text-xs text-muted">They sign in on the same page as everyone else and go straight to this console. <Link href="/admin/settings?tab=roles" className="text-link hover:underline">What each role can do</Link></p>
       </div>
     </Modal>
   );

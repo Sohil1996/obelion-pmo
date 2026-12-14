@@ -3,7 +3,7 @@ import { toISO, todayISO } from "./dates";
 import { SYSTEM_TEMPLATES, WIDGETS } from "./report-catalog";
 import { SYSTEM_THRESHOLDS } from "./reporting";
 
-export const ADMIN_SEED_VERSION = 6;
+export const ADMIN_SEED_VERSION = 7;
 
 /** Dates relative to today so trials, renewals and "last active" stay meaningful. */
 const day = (n: number) => {
@@ -96,7 +96,7 @@ export function createAdminSeed(): AdminState {
       { id: "a-sami", name: "Alex Morgan", email: "admin@obelion.ai", password: "demo1234", role: "Super admin", status: "Active", lastActiveAt: todayISO() },
       { id: "a-noura", name: "Priya Shah", email: "priya@obelion.ai", password: "demo1234", role: "Support", status: "Active", lastActiveAt: todayISO() },
       { id: "a-omar", name: "David Chen", email: "david@obelion.ai", password: "demo1234", role: "Billing", status: "Active", lastActiveAt: day(-1) },
-      { id: "a-yara", name: "Olivia Brown", email: "olivia@obelion.ai", password: "demo1234", role: "Support", status: "Invited", lastActiveAt: null },
+      { id: "a-yara", name: "Olivia Brown", email: "olivia@obelion.ai", password: "demo1234", role: "Support", status: "Deactivated", lastActiveAt: "2026-10-02T09:00:00Z" },
     ],
     audit,
     settings: {

@@ -69,7 +69,7 @@ function AdminNav({ onClose }: { onClose?: () => void }) {
         <Item href="/admin/tenants" icon={<LayoutGrid size={16} />} badge={<span title={`${admin.state.tenants.length} tenants${attention ? `, ${attention} on trial or suspended` : ""}`} className="text-[11px] tabular-nums text-faint">{admin.state.tenants.length}</span>}>Tenants</Item>
         <Item href="/admin/plans" icon={<Layers size={16} />}>Plans</Item>
         <Item href="/admin/reporting" icon={<BarChart3 size={16} />}>Reporting</Item>
-        <Item href="/admin/people" icon={<Users size={16} />}>People</Item>
+        <Item href="/admin/people" icon={<Users size={16} />}>Users</Item>
         <Item href="/admin/audit" icon={<FileClock size={16} />}>Audit log</Item>
         <Item href="/admin/settings" icon={<Settings size={16} />}>Settings</Item>
       </div>

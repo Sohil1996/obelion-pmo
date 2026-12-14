@@ -2,14 +2,14 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, CalendarCheck, Check, CheckCircle2, Presentation, ClipboardCheck, FileText, Gavel, ListChecks, LogOut, MessageSquarePlus, Rocket, ShieldCheck, X } from "lucide-react";
+import { ArrowLeft, CalendarCheck, Check, CheckCircle2, Menu, Presentation, ClipboardCheck, FileText, Gavel, ListChecks, LogOut, MessageSquarePlus, Rocket, ShieldCheck, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import type { SentReport } from "@/lib/report-types";
 import { SentReportView } from "@/components/reports/sent-view";
 import { formatDate } from "@/lib/dates";
 import { byId, clientProjectIds, isItemDone, isShipped, isValidated } from "@/lib/selectors";
 import { RELEASE_PHASES, type BacklogItem, type Client } from "@/lib/types";
-import { Button, Field, Input, Logo, Modal, ProjectIcon, StatusTag, Tabs, Tag, Textarea, cx } from "@/components/ui";
+import { Button, Field, Input, Logo, Modal, ProjectIcon, StatusTag, Tag, Textarea, cx } from "@/components/ui";
 import { DEMO_TONE, fmtSlot, nextSlot } from "@/lib/demo";
 
 export default function PortalPage() {
@@ -80,7 +80,7 @@ function PortalHome({ client, viewerName, viewerId, projectIds, onSignOut, previ
   const waiting = uat.filter((r) => !r.evidence["uat-signoff"]).length;
 
   const sections = ([
-    ["overview", "Progress", share.progress, 0],
+    ["overview", "Home", share.progress, 0],
     ["approvals", "Release approval", share.uat, waiting],
     ["validate", "To validate", share.requirements, toValidate.length],
     ["reports", "Reports", share.reports, 0],
@@ -88,34 +88,82 @@ function PortalHome({ client, viewerName, viewerId, projectIds, onSignOut, previ
     ["requests", "Requests", share.requests, 0],
     ["history", "Your history", true, 0],
   ] as const).filter((s) => s[2]);
-  const [sec, setSec] = useState<Section>(waiting && share.uat ? "approvals" : sections[0]?.[0] ?? "overview");
+  const [sec, setSec] = useState<Section>(sections[0]?.[0] ?? "overview");
+
+  const [menu, setMenu] = useState(false);
+  const ICONS: Record<Section, React.ReactNode> = { overview: <Rocket size={16} />, approvals: <CheckCircle2 size={16} />, validate: <ClipboardCheck size={16} />, reports: <FileText size={16} />, demos: <Presentation size={16} />, requests: <MessageSquarePlus size={16} />, history: <Gavel size={16} /> };
+  const go = (v: Section) => { setSec(v); setMenu(false); };
+  const current = sections.find((x) => x[0] === sec);
+
+  const nav = (
+    <nav aria-label="Portal" className="flex flex-col gap-0.5">
+      {sections.map(([id, label, , n]) => (
+        <button
+          key={id}
+          type="button"
+          aria-current={sec === id ? "page" : undefined}
+          onClick={() => go(id as Section)}
+          className={cx("press flex min-h-[32px] items-center gap-2.5 rounded-md px-2.5 text-left text-sm", sec === id ? "bg-active font-medium text-text" : "text-muted hover:bg-hover hover:text-text")}
+        >
+          <span className="flex w-4 shrink-0 justify-center">{ICONS[id as Section]}</span>
+          <span className="flex-1">{label}</span>
+          {n ? <span className="rounded-full bg-fill-orange px-1.5 text-[11px] font-semibold text-white">{n}</span> : null}
+        </button>
+      ))}
+    </nav>
+  );
+  const side = (
+    <div className="flex h-full flex-col gap-4 p-3">
+      <div className="flex items-center gap-2 px-1.5 pt-1">
+        <Logo height={22} />
+      </div>
+      <span className="mx-1.5 self-start rounded-full bg-tone-orange-bg px-2 py-0.5 text-xs font-medium text-tone-orange">Client portal · {client.name}</span>
+      {nav}
+      <div className="mt-auto flex flex-col gap-2 border-t border-line pt-3">
+        <div className="flex items-center gap-2.5 px-1.5">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-tone-orange-bg text-xs font-semibold text-tone-orange">{viewerName.split(" ").map((x) => x[0]).slice(0, 2).join("")}</span>
+          <span className="min-w-0 flex-1 leading-tight"><span className="block truncate text-[13px] font-medium">{viewerName}</span><span className="block truncate text-xs text-muted">{client.name}</span></span>
+        </div>
+        <Button size="sm" variant="ghost" onClick={onSignOut} className="justify-start">{preview ? <><ArrowLeft size={13} /> Back to the app</> : <><LogOut size={13} /> Sign out</>}</Button>
+      </div>
+    </div>
+  );
 
   return (
-    <div className="min-h-dvh bg-bg">
-      {preview && <div className="bg-tone-orange-bg px-4 py-1.5 text-center text-[13px] text-tone-orange">Preview · this is exactly what {viewerName} sees. Nothing you do here is sent.</div>}
-      <header className="sticky top-0 z-10 border-b border-line bg-bg/90 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-5">
-          <Logo height={24} />
-          <span className="hidden rounded-full bg-tone-orange-bg px-2 py-0.5 text-xs font-medium text-tone-orange sm:inline">Client portal</span>
-          <span className="flex-1" />
-          <span className="hidden text-right text-[13px] leading-tight sm:block"><span className="block font-medium">{viewerName}</span><span className="text-xs text-muted">{client.name}</span></span>
-          <Button size="sm" onClick={onSignOut}>{preview ? <><ArrowLeft size={13} /> Back</> : <><LogOut size={13} /> Sign out</>}</Button>
+    <div className="flex min-h-dvh bg-bg">
+      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 border-r border-line bg-side lg:block">{side}</aside>
+      {menu && (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <button type="button" aria-label="Close menu" className="absolute inset-0 bg-[var(--overlay)]" onClick={() => setMenu(false)} />
+          <aside className="anim-fade absolute inset-y-0 left-0 w-72 max-w-[85vw] border-r border-line bg-side shadow-pop">{side}</aside>
         </div>
-      </header>
-      <main className="mx-auto flex max-w-5xl flex-col gap-6 px-5 pb-24 pt-8">
-        <div>
-          <h1 className="text-[28px] font-bold tracking-tight">Hello, {viewerName.split(" ")[0]}</h1>
-          <p className="mt-1 text-[15px] text-muted">{projects.length} {projects.length === 1 ? "project" : "projects"} with {state.workspace.name}{waiting ? ` · ${waiting} release${waiting === 1 ? "" : "s"} waiting for your approval` : ""}{toValidate.length ? ` · ${toValidate.length} requirement${toValidate.length === 1 ? "" : "s"} to validate` : ""}</p>
-        </div>
-        {projects.length === 0 ? (
-          <Empty icon={<ShieldCheck size={22} />} title="No projects shared with you yet" body="Your project team will add you to your projects. You'll see them here as soon as they do." />
-        ) : (
-          <>
-            <div className="no-scrollbar overflow-x-auto">
-              <Tabs label="Portal sections" value={sec} onChange={(v) => setSec(v)} tabs={sections.map(([id, label, , n]) => ({ id: id as Section, label, count: n || undefined }))} />
+      )}
+      <div className="min-w-0 flex-1">
+        {preview && <div className="bg-tone-orange-bg px-4 py-1.5 text-center text-[13px] text-tone-orange">Preview · this is exactly what {viewerName} sees. Nothing you do here is sent.</div>}
+        <header className="sticky top-0 z-10 flex h-12 items-center gap-2 bg-bg/85 px-3 backdrop-blur-md sm:px-4 lg:hidden">
+          <button type="button" aria-label="Open menu" onClick={() => setMenu(true)} className="flex size-8 items-center justify-center rounded-md hover:bg-hover"><Menu size={18} /></button>
+          <span className="text-sm font-medium">{current?.[1]}</span>
+        </header>
+        <main className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-5 pb-24 pt-6 sm:px-10 sm:pt-10">
+          {sec === "overview" ? (
+            <div>
+              <h1 className="text-[28px] font-bold tracking-tight">Hello, {viewerName.split(" ")[0]}</h1>
+              <p className="mt-1 text-[15px] text-muted">{projects.length} {projects.length === 1 ? "project" : "projects"} with {state.workspace.name}{waiting ? ` · ${waiting} release${waiting === 1 ? "" : "s"} waiting for your approval` : ""}{toValidate.length ? ` · ${toValidate.length} requirement${toValidate.length === 1 ? "" : "s"} to validate` : ""}</p>
             </div>
+          ) : (
+            <h1 className="text-[28px] font-bold tracking-tight">{current?.[1]}</h1>
+          )}
+          {sec === "overview" && (waiting > 0 || toValidate.length > 0) && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {waiting > 0 && share.uat && <button type="button" onClick={() => go("approvals")} className="press flex items-center gap-3 rounded-lg border border-line p-4 text-left hover:bg-hover"><CheckCircle2 size={18} className="text-tone-orange" /><span className="flex-1"><span className="block text-sm font-medium">{waiting} release{waiting === 1 ? "" : "s"} to approve</span><span className="block text-xs text-muted">Test, then approve or ask for changes</span></span></button>}
+              {toValidate.length > 0 && share.requirements && <button type="button" onClick={() => go("validate")} className="press flex items-center gap-3 rounded-lg border border-line p-4 text-left hover:bg-hover"><ClipboardCheck size={18} className="text-tone-blue" /><span className="flex-1"><span className="block text-sm font-medium">{toValidate.length} requirement{toValidate.length === 1 ? "" : "s"} to validate</span><span className="block text-xs text-muted">Confirm they say what you need</span></span></button>}
+            </div>
+          )}
+          {projects.length === 0 ? (
+            <Empty icon={<ShieldCheck size={22} />} title="No projects shared with you yet" body="Your project team will add you to your projects. You'll see them here as soon as they do." />
+          ) : (
             <div key={sec} className="anim-enter">
-              {sec === "overview" && <Overview projectIds={projects.map((p) => p.id)} onGo={setSec} />}
+              {sec === "overview" && <Overview projectIds={projects.map((p) => p.id)} onGo={go} />}
               {sec === "approvals" && <SignOffs client={client} releases={uat} viewerName={viewerName} viewerId={viewerId} preview={preview} />}
               {sec === "validate" && <Validate client={client} items={toValidate} viewerName={viewerName} preview={preview} />}
               {sec === "reports" && <Reports reports={reports} />}
@@ -123,10 +171,10 @@ function PortalHome({ client, viewerName, viewerId, projectIds, onSignOut, previ
               {sec === "requests" && <Requests client={client} projectIds={projects.map((p) => p.id)} viewerName={viewerName} preview={preview} />}
               {sec === "history" && <History projectIds={pids} viewerId={viewerId} viewerName={viewerName} />}
             </div>
-          </>
-        )}
-        <p className="flex items-center gap-1.5 text-xs text-faint"><ShieldCheck size={13} /> You see only what your project team published to you. Internal risks, costs and team details are never shown here.</p>
-      </main>
+          )}
+          <p className="flex items-center gap-1.5 text-xs text-faint"><ShieldCheck size={13} /> You see only what your project team published to you. Internal risks, costs and team details are never shown here.</p>
+        </main>
+      </div>
     </div>
   );
 }

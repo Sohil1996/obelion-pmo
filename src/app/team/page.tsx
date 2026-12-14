@@ -123,7 +123,7 @@ function Users() {
       )}
 
       <section className="rounded-lg bg-callout px-4 py-3.5 text-[13px] leading-relaxed text-muted">
-        <strong className="font-medium text-text">Roles and gate roles are different.</strong> A role (above) decides what someone can do on the projects they&apos;re assigned to. A gate role (Product Owner, Tech Lead…) decides which approval gate they sign on one project, and is set in that project&apos;s People tab.
+        <strong className="font-medium text-text">Roles and gate roles are different.</strong> A role (above) decides what someone can do on the projects they&apos;re assigned to. A gate role (Product Owner, Tech Lead…) decides which approval gate they sign on one project, and is set in that project&apos;s Users & roles view.
       </section>
 
       {edit && <UserDrawer user={edit === "new" ? null : edit} preset={preset} onClose={() => setEdit(null)} />}
@@ -156,18 +156,22 @@ function UserDrawer({ user, preset, onClose }: { user: User | null; preset: { ro
   const set = (p: Partial<typeof f>) => (setF((o) => ({ ...o, ...p })), setErr(""));
   const isClient = f.role === "Client";
   const projects = isClient ? fullState.projects.filter((p) => p.clientId === f.clientId) : fullState.projects;
-  const projectRoles: ProjectRole[] = isClient ? ["Client"] : f.role === "Observer" ? ["Observer"] : f.role === "Team Member" ? ["Team Member", "Observer"] : ["Project Manager", "Team Member", "Observer"];
+  // The person's role is the default on each project; it can be changed per project.
+  const projectRoles: ProjectRole[] = isClient ? ["Client"] : ["Project Manager", "Team Member", "Observer"];
+  const [step, setStep] = useState<1 | 2>(user ? 2 : 1);
   const defaultRole: ProjectRole = isClient ? "Client" : f.role === "Company Admin" ? "Project Manager" : (f.role as ProjectRole);
 
   const changeRole = (r: SystemRole) => {
-    // Keep the projects, but fit each one to what the new role allows.
-    const allowed: ProjectRole[] = r === "Client" ? ["Client"] : r === "Observer" ? ["Observer"] : r === "Team Member" ? ["Team Member", "Observer"] : ["Project Manager", "Team Member", "Observer"];
-    const next: Record<string, ProjectRole> = {};
-    Object.entries(f.access).forEach(([pid, pr]) => {
-      if (r === "Client") return;
-      next[pid] = allowed.includes(pr) ? pr : (allowed[0] as ProjectRole);
-    });
-    set({ role: r, access: r === "Client" || f.role === "Client" ? {} : next });
+    // Switching between client and staff clears project access; otherwise per-project roles are kept.
+    set({ role: r, access: r === "Client" || f.role === "Client" ? {} : f.access });
+  };
+  const next = () => {
+    if (!f.name.trim()) return setErr("Enter the person's name.");
+    if (!/^\S+@\S+\.\S+$/.test(f.email.trim())) return setErr("Enter a valid email address.");
+    if (fullState.users.some((u) => u.email.toLowerCase() === f.email.trim().toLowerCase())) return setErr("Someone already uses this email.");
+    if (f.password.length < 8) return setErr("The password needs at least 8 characters.");
+    setErr("");
+    setStep(2);
   };
   const toggleProject = (pid: string, on: boolean) => {
     const a = { ...f.access };
@@ -186,7 +190,7 @@ function UserDrawer({ user, preset, onClose }: { user: User | null; preset: { ro
     // A gate role needs someone who can work on the project.
     if (user) {
       const stuck = fullState.projects.find((p) => Object.values(p.roles).includes(user.id) && f.role !== "Company Admin" && (!f.access[p.id] || f.access[p.id] === "Observer") && !(f.role === "Project Manager" && f.portfolio.includes(p.clientId)));
-      if (stuck) return setErr(`${user.name} holds a gate role on ${stuck.name}. Reassign it in that project's People tab first, or keep them on it as Team Member or Project Manager.`);
+      if (stuck) return setErr(`${user.name} holds a gate role on ${stuck.name}. Reassign it in that project's Users & roles view first, or keep them on it as Team Member or Project Manager.`);
     }
     const payload = { name: f.name, email: f.email, role: f.role, title: f.title, access: f.role === "Company Admin" ? {} : f.access, portfolioClientIds: f.portfolio, clientId: isClient ? f.clientId : null };
     const e = user ? actions.saveUser(user.id, payload) : actions.createUser({ ...payload, password: f.password });
@@ -218,13 +222,36 @@ function UserDrawer({ user, preset, onClose }: { user: User | null; preset: { ro
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={save}>
-            {user ? "Save" : "Add user"}
-          </Button>
+          {!user && step === 2 && (
+            <Button variant="ghost" onClick={() => setStep(1)}>
+              Back
+            </Button>
+          )}
+          {!user && step === 1 ? (
+            <Button variant="primary" onClick={next}>
+              Next: access
+            </Button>
+          ) : (
+            <Button variant="primary" onClick={save}>
+              {user ? "Save" : "Add user"}
+            </Button>
+          )}
         </>
       }
     >
       <div className="flex flex-col gap-5 px-5 py-5">
+        {!user && (
+          <ol className="flex items-center gap-2 text-[13px]" aria-label="Steps">
+            {["Details", "Access"].map((l, i) => (
+              <li key={l} className="flex items-center gap-2">
+                {i > 0 && <span className="h-px w-6 bg-line" />}
+                <span className={cx("flex size-5 items-center justify-center rounded-full text-[11px] font-semibold", step === i + 1 ? "bg-text text-bg" : step > i + 1 ? "bg-fill-green text-white" : "bg-hover text-muted")}>{i + 1}</span>
+                <span className={step === i + 1 ? "font-medium" : "text-muted"}>{l}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+        {(user || step === 1) && (<>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Full name">{(id) => <Input id={id} autoFocus={!user} value={f.name} onChange={(e) => set({ name: e.target.value })} />}</Field>
           <Field label="Email">{(id) => <Input id={id} type="email" value={f.email} onChange={(e) => set({ email: e.target.value })} placeholder="name@company.com" />}</Field>
@@ -241,8 +268,11 @@ function UserDrawer({ user, preset, onClose }: { user: User | null; preset: { ro
             </Select>
           )}
         </Field>
+        </>)}
 
+        {(user || step === 2) && (
         <div className="flex flex-col gap-2">
+          {!user && <p className="text-[13px] text-muted">{f.name.trim() || "This person"} · {f.role}. Tick the projects they can open. Each one starts with their role; change it on any project.</p>}
           <span className="text-[13px] font-medium">Access</span>
           {f.role === "Company Admin" ? (
             <p className="rounded-md bg-callout px-3 py-2.5 text-[13px]">The whole workspace: every project, client, user and setting. Company Admins still can&apos;t approve their own work at a gate.</p>
@@ -307,6 +337,7 @@ function UserDrawer({ user, preset, onClose }: { user: User | null; preset: { ro
             </>
           )}
         </div>
+        )}
 
         {user && (
           <div className="flex flex-col gap-2 rounded-lg border border-line p-3">

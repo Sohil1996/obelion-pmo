@@ -11,7 +11,12 @@ export function usePersistentState<T>(key: string, initial: T, opts: { skipResto
     if (!opts.skipRestore) {
       try {
         const raw = localStorage.getItem(key);
-        if (raw) setValue({ ...(initial as object), ...JSON.parse(raw) } as T);
+        if (raw) {
+          const saved = JSON.parse(raw);
+          // Merge saved objects over the defaults; anything else (a tab id, a number) is used as it is.
+          const isObj = (x: unknown) => typeof x === "object" && x !== null && !Array.isArray(x);
+          setValue((isObj(initial) && isObj(saved) ? { ...(initial as object), ...saved } : saved) as T);
+        }
       } catch {
         /* ignore */
       }

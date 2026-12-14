@@ -80,7 +80,7 @@ export default function ProfilePage() {
       </section>
 
       <section className="flex flex-col gap-3">
-        <SectionTitle hint="From each project's People tab">My gate roles</SectionTitle>
+        <SectionTitle hint="From each project's Users & roles view">My gate roles</SectionTitle>
         {wl.roles.length === 0 ? (
           <p className="text-sm text-muted">You don&apos;t hold a gate role on any project.</p>
         ) : (

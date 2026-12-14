@@ -99,7 +99,7 @@ function ProjectView() {
     work: [{ id: "list", label: <><List size={14} /> List</> }, { id: "board", label: <><Columns3 size={14} /> Board</> }],
     releases: [{ id: "list", label: <><Rocket size={14} /> Releases</> }, { id: "demos", label: <><Presentation size={14} /> Demos{state.demos.filter((d) => d.projectId === project.id && d.status === "Requested").length ? ` · ${state.demos.filter((d) => d.projectId === project.id && d.status === "Requested").length} waiting` : ""}</> }],
     governance: [{ id: "raid", label: <><ShieldAlert size={14} /> Risks · RAID {st.openRaid.length}</> }, { id: "decisions", label: <><Gavel size={14} /> Decisions {state.decisions.filter((d) => d.projectId === project.id && !d.supersededBy).length}</> }],
-    team: [{ id: "people", label: <><UsersRound size={14} /> People & roles</> }, { id: "setup", label: <><Settings2 size={14} /> Setup</> }],
+    team: [{ id: "people", label: <><UsersRound size={14} /> Users & roles</> }, { id: "setup", label: <><Settings2 size={14} /> Setup</> }],
   };
   const newItem = () => {
     const nid = actions.addItem({ projectId: project.id, title: "Untitled item" });

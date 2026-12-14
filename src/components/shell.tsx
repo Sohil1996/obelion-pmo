@@ -545,7 +545,7 @@ function CommandPalette({ onClose, onNewProject, onCopilot }: { onClose: () => v
       ...state.decisions.map((d) => ({ group: "Decisions", label: `#${d.number} ${d.title}`, run: go(`/decisions?d=${d.id}`) })),
       ...state.tasks.map((t) => ({ group: "Tasks", label: t.title, run: go("/tasks") })),
       ...state.clients.map((c) => ({ group: "Clients", label: c.name, run: go(`/clients/${c.id}`) })),
-      ...state.users.map((u) => ({ group: "People", label: u.name, run: go("/team") })),
+      ...state.users.map((u) => ({ group: "Users", label: u.name, run: go("/team") })),
     ];
     const needle = q.trim().toLowerCase();
     return (needle ? all.filter((r) => r.label.toLowerCase().includes(needle)) : all.slice(0, 14)).slice(0, 40);

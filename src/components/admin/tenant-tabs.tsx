@@ -31,22 +31,15 @@ export function OverviewTab({ t, go }: { t: Tenant; go: (tab: "members" | "plan"
       <div className="flex flex-col gap-4">
         <Panel title="Details">
           <div className="-my-2 divide-y divide-line">
-            <KeyVal k="Members">{members.filter((m) => m.status === "Active").length} active · {members.filter((m) => m.status === "Invited").length} invited <button type="button" onClick={() => go("members")} className="ml-1 text-link hover:underline">Manage</button></KeyVal>
+            <KeyVal k="Members">{members.filter((m) => m.status === "Active").length} active{members.some((m) => m.status === "Locked") ? ` · ${members.filter((m) => m.status === "Locked").length} locked` : ""} <button type="button" onClick={() => go("members")} className="ml-1 text-link hover:underline">Manage</button></KeyVal>
             <KeyVal k="Last active"><span className={daysBetween(t.lastActiveAt, today) >= 30 ? "text-tone-orange" : undefined}>{relative(t.lastActiveAt)}</span></KeyVal>
             <KeyVal k="Plan">{planOf(state, t).name} · {t.cycle.toLowerCase()} · {fmtMoney(t.cycle === "Yearly" ? planOf(state, t).yearly : planOf(state, t).monthly, state.settings.currency)}{planOf(state, t).monthly ? (t.cycle === "Yearly" ? " / year" : " / month") : ""}</KeyVal>
             <KeyVal k={t.status === "Trial" ? "Trial ends" : "Renewal"}>{t.status === "Trial" ? `${formatDate(t.trialEndsAt)} (${relative(t.trialEndsAt!)})` : t.renewalDate ? `${formatDate(t.renewalDate)} (${relative(t.renewalDate)})` : "—"}</KeyVal>
             <KeyVal k="Billing reference">{t.billingRef || <span className="text-faint">None</span>}</KeyVal>
             <KeyVal k="Features">
-              <span className="flex flex-wrap gap-1">{FEATURE_KEYS.map((f) => <Tag key={f} tone={feats[f] ? "green" : "gray"}>{feats[f] ? <Check size={11} /> : null}{FEATURE_LABEL[f].label}</Tag>)}</span>
+              <span className="flex flex-wrap gap-1">{FEATURE_KEYS.filter((f) => feats[f]).map((f) => <Tag key={f} tone="green"><Check size={11} />{FEATURE_LABEL[f].label}</Tag>)}</span>
             </KeyVal>
           </div>
-        </Panel>
-        <Panel title="Recent activity" right={<button type="button" onClick={() => go("audit")} className="text-xs text-link hover:underline">Audit log</button>}>
-          {audit.length ? (
-            <ul className="-my-1 flex flex-col gap-2 text-[13px]">
-              {audit.map((a) => <li key={a.id}><span className="font-medium">{a.action}</span> <span className="text-muted">· {relative(a.at.slice(0, 10))}</span></li>)}
-            </ul>
-          ) : <p className="text-[13px] text-muted">No admin actions yet.</p>}
         </Panel>
       </div>
     </div>
