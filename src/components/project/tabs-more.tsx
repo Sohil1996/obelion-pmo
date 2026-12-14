@@ -80,6 +80,7 @@ export function RaidTab({ project }: { project: Project }) {
   const [open, setOpen] = useState(false);
   const blank = (): Omit<RaidEntry, "id" | "status"> => ({ projectId: project.id, type: "Risk", title: "", severity: "Medium", probability: "Possible", ownerId: state.currentUserId, mitigation: "" });
   const [f, setF] = useState(blank);
+  const [dec, setDec] = useState<{ id: string; question: string; ownerId: string | null; due: string } | null>(null);
   const shown = all.filter((r) => (type === "all" || r.type === type) && (!hideClosed || r.status !== "Closed") && (!cell || (r.severity === cell.s && r.probability === cell.p)));
   const openOnes = all.filter((r) => r.status !== "Closed");
 
@@ -120,6 +121,17 @@ export function RaidTab({ project }: { project: Project }) {
                       <span>Probability: {r.probability}</span>
                       {u && <span className="flex items-center gap-1"><Avatar name={u.name} tone={u.tone} size={16} />{u.name}</span>}
                     </div>
+                    {r.decision ? (
+                      <div className={cx("mt-2 flex flex-wrap items-center gap-2 rounded-md px-2.5 py-1.5 text-[13px]", r.status !== "Closed" && r.decision.due < todayISO() ? "bg-tone-red-bg" : "bg-callout")}>
+                        <span className="font-medium">Decision needed:</span>
+                        <span className="min-w-0 flex-1">{r.decision.question}</span>
+                        <span className="text-xs text-muted">{byId(state.users, r.decision.ownerId)?.name ?? "Project lead"} · due {formatDate(r.decision.due)}{r.status !== "Closed" && r.decision.due < todayISO() ? " · overdue" : ""}</span>
+                        <button type="button" className="text-xs text-link hover:underline" onClick={() => setDec({ id: r.id, question: r.decision!.question, ownerId: r.decision!.ownerId, due: r.decision!.due })}>Edit</button>
+                        <button type="button" className="text-xs text-muted hover:underline" onClick={() => actions.updateRaid(r.id, { decision: null })}>Decided</button>
+                      </div>
+                    ) : (
+                      r.status !== "Closed" && <button type="button" className="mt-1.5 text-xs text-link hover:underline" onClick={() => setDec({ id: r.id, question: "", ownerId: null, due: todayISO() })}>+ Needs a decision</button>
+                    )}
                     <input
                       aria-label="Mitigation"
                       defaultValue={r.mitigation}
@@ -175,6 +187,18 @@ export function RaidTab({ project }: { project: Project }) {
           <Field label="Probability">{(id) => <Select id={id} value={f.probability} onChange={(e) => setF({ ...f, probability: e.target.value as RaidEntry["probability"] })}>{PROBABILITIES.map((t) => <option key={t}>{t}</option>)}</Select>}</Field>
         </div>
         <Field label="Mitigation" optional>{(id) => <Textarea id={id} value={f.mitigation} onChange={(e) => setF({ ...f, mitigation: e.target.value })} className="min-h-[60px]" />}</Field>
+      </Modal>
+      <Modal open={!!dec} onClose={() => setDec(null)} title="Decision needed" footer={<><Button onClick={() => setDec(null)}>Cancel</Button><Button variant="primary" disabled={!dec?.question.trim()} onClick={() => { if (dec) actions.updateRaid(dec.id, { decision: { question: dec.question.trim(), ownerId: dec.ownerId, due: dec.due } }); setDec(null); }}>Save</Button></>}>
+        {dec && (
+          <>
+            <Field label="What needs deciding">{(id) => <Input id={id} autoFocus value={dec.question} onChange={(e) => setDec({ ...dec, question: e.target.value })} placeholder="e.g. Ship read-only, or wait for approval?" />}</Field>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label="Decision owner" hint="Defaults to the project lead">{(id) => <Select id={id} value={dec.ownerId ?? ""} onChange={(e) => setDec({ ...dec, ownerId: e.target.value || null })}><option value="">Project lead</option>{state.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select>}</Field>
+              <Field label="Decide by">{(id) => <Input id={id} type="date" value={dec.due} onChange={(e) => e.target.value && setDec({ ...dec, due: e.target.value })} />}</Field>
+            </div>
+            <p className="text-[13px] text-muted">Overdue decisions show up in the Portfolio Exceptions report with their owner.</p>
+          </>
+        )}
       </Modal>
     </div>
   );
@@ -294,6 +318,15 @@ export function SetupTab({ project }: { project: Project }) {
           <Field label="Lead">{(id) => <Select id={id} value={f.leadId} onChange={(e) => setF({ ...f, leadId: e.target.value })}>{state.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select>}</Field>
         </div>
         <Field label="Description">{(id) => <Textarea id={id} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} className="min-h-[60px]" />}</Field>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Department" optional hint="Used to group projects into portfolios">{(id) => <Input id={id} list="opt-dept" value={f.department ?? ""} onChange={(e) => setF({ ...f, department: e.target.value })} />}</Field>
+          <Field label="Programme" optional>{(id) => <Input id={id} list="opt-prog" value={f.programme ?? ""} onChange={(e) => setF({ ...f, programme: e.target.value })} />}</Field>
+          <Field label="Project type" optional>{(id) => <Input id={id} list="opt-type" value={f.type ?? ""} onChange={(e) => setF({ ...f, type: e.target.value })} />}</Field>
+          <Field label="Tags" optional hint="Comma separated">{(id) => <Input id={id} value={(f.tags ?? []).join(", ")} onChange={(e) => setF({ ...f, tags: e.target.value.split(",").map((t) => t.trim()).filter(Boolean) })} />}</Field>
+        </div>
+        <datalist id="opt-dept">{[...new Set(state.projects.map((p) => p.department).filter(Boolean))].map((v) => <option key={v} value={v} />)}</datalist>
+        <datalist id="opt-prog">{[...new Set(state.projects.map((p) => p.programme).filter(Boolean))].map((v) => <option key={v} value={v} />)}</datalist>
+        <datalist id="opt-type">{[...new Set(state.projects.map((p) => p.type).filter(Boolean))].map((v) => <option key={v} value={v} />)}</datalist>
       </section>
 
       <section className="flex flex-col gap-4">

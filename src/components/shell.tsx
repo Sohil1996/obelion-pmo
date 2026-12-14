@@ -31,6 +31,8 @@ import {
   X,
 } from "lucide-react";
 import { useMe, useStore } from "@/lib/store";
+import { useReporting } from "@/lib/use-reporting";
+import { alertsOf } from "@/lib/reporting";
 import { useTheme } from "@/lib/theme";
 import { formatDateTime } from "@/lib/dates";
 import { byId, isTaskOverdue, needsYou } from "@/lib/selectors";
@@ -82,6 +84,21 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     setNavOpen(false);
   }, [pathname]);
+  // Reporting housekeeping: keep weekly snapshots and send scheduled reports that are due.
+  const { actions: storeActions, ready: storeReady } = useStore();
+  const rep = useReporting();
+  const repRef = useRef(rep);
+  repRef.current = rep;
+  useEffect(() => {
+    if (!storeReady) return;
+    storeActions.captureSnapshots(repRef.current.systemThresholds);
+    const t = window.setTimeout(() => storeActions.runSchedules(repRef.current.system), 400);
+    const iv = window.setInterval(() => storeActions.runSchedules(repRef.current.system), 60000);
+    return () => {
+      window.clearTimeout(t);
+      window.clearInterval(iv);
+    };
+  }, [storeReady, storeActions]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
@@ -416,7 +433,9 @@ function Notifications() {
   const router = useRouter();
   const needs = needsYou(state, me.id);
   const others = state.activity.filter((a) => a.actorId !== me.id).slice(0, 8);
-  const unread = others.filter((a) => !state.readNotificationsAt || a.at > state.readNotificationsAt).length + needs.filter((n) => n.kind === "Approval").length;
+  const rep = useReporting();
+  const alerts = useMemo(() => alertsOf(rep.ctx(), { projectRed: state.reportSettings.alerts.projectRed && rep.prefs.alerts.projectRed, gateWaiting: state.reportSettings.alerts.gateWaiting && rep.prefs.alerts.gateWaiting }), [rep, state.reportSettings.alerts]);
+  const unread = others.filter((a) => !state.readNotificationsAt || a.at > state.readNotificationsAt).length + needs.filter((n) => n.kind === "Approval").length + alerts.length;
 
   return (
     <Menu
@@ -437,6 +456,15 @@ function Notifications() {
             </button>
           </div>
           <div className="max-h-[60vh] overflow-y-auto">
+            {alerts.map((a) => (
+              <button key={a.key} type="button" onClick={() => { close(); router.push(a.href); }} className="flex w-full gap-2.5 rounded-md px-2.5 py-2 text-left hover:bg-hover">
+                <Tag tone={a.kind === "projectRed" ? "red" : "orange"} className="mt-0.5">Alert</Tag>
+                <span className="min-w-0 flex-1 text-[13px]">
+                  <span className="block font-medium">{a.text}</span>
+                  <span className="block text-muted">{a.kind === "projectRed" ? "Health threshold" : "Gate waiting threshold"} · manage in My schedules</span>
+                </span>
+              </button>
+            ))}
             {needs
               .filter((n) => n.kind === "Approval")
               .map((n) => (
@@ -582,7 +610,7 @@ function CommandPalette({ onClose, onNewProject, onCopilot }: { onClose: () => v
 export function Toasts() {
   const { toasts, dismissToast } = useStore();
   return (
-    <div aria-live="polite" className="pointer-events-none fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 flex-col items-center gap-2">
+    <div aria-live="polite" data-print-hide className="pointer-events-none fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 flex-col items-center gap-2">
       {toasts.map((t) => (
         <div key={t.id} className={cx("anim-toast pointer-events-auto flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm shadow-pop", t.tone === "error" ? "bg-fill-red text-white" : "bg-text text-bg")}>
           {t.tone === "success" && <span className="anim-pop size-1.5 rounded-full bg-fill-green" aria-hidden="true" />}

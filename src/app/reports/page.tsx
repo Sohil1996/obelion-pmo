@@ -1,119 +1,181 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Copy, FileText, Lock, Send, Sparkles } from "lucide-react";
+import { Archive, CalendarClock, ChevronRight, Clock, ListChecks, Lock, Search, Settings2, Star } from "lucide-react";
 import { Page } from "@/components/shell";
-import { Avatar, Button, ConfirmButton, cx, EmptyState, PageHeader, SectionTitle, Segmented, Select, StatusTag, Textarea } from "@/components/ui";
+import { Button, cx, EmptyState, Input, PageHeader, Tag } from "@/components/ui";
 import { useStore } from "@/lib/store";
-import { daysBetween, formatDate, todayISO } from "@/lib/dates";
-import { byId, gateChecks, kpiGapLabel, kpiOnTarget, nextRelease, projectStats, releaseDaysLate, releaseItems } from "@/lib/selectors";
-import type { AppState, Report } from "@/lib/types";
+import { useReporting } from "@/lib/use-reporting";
+import type { Audience, ReportTemplate } from "@/lib/report-types";
+import { AudienceTag, defaultScope, scopeLabel, viewHref } from "@/components/reports/common";
+import { relative } from "@/lib/dates";
 
-type Audience = Report["audience"];
+const GROUPS: { a: Audience; title: string; lead: string }[] = [
+  { a: "Executive", title: "For leadership", lead: "Portfolio health and the decisions leadership needs to make" },
+  { a: "PMO", title: "For the PMO", lead: "Process, compliance and what needs intervention" },
+  { a: "Team", title: "For delivery teams", lead: "Releases and projects, item by item" },
+  { a: "Client", title: "For clients", lead: "Progress against the agreed dates, and what we need from them" },
+];
 
-/** Drafts an update from live data. Deterministic, so it always works without AI. */
-function draft(s: AppState, projectId: string, audience: Audience): { title: string; body: string } {
-  const p = byId(s.projects, projectId)!;
-  const today = todayISO();
-  const st = projectStats(s, projectId, today);
-  const rel = nextRelease(s, projectId);
-  const late = rel ? releaseDaysLate(rel, today) : 0;
-  const items = rel ? releaseItems(s, rel).filter((i) => i.type !== "Epic") : [];
-  const ready = items.filter((i) => i.phase === "Ready for UAT").length;
-  const risks = s.raid.filter((r) => r.projectId === projectId && r.status !== "Closed" && (r.severity === "High" || r.severity === "Critical"));
-  const kpis = st.kpis;
-  const decisions = s.decisions.filter((d) => d.projectId === projectId && daysBetween(d.date, today) <= 30);
-  const lines: string[] = [];
-  const title = `${p.name} — ${audience === "Client" ? "update" : audience === "Leadership" ? "status for leadership" : "team update"}, ${formatDate(today)}`;
+export default function ReportsLibrary() {
+  const { state, actions } = useStore();
+  const rep = useReporting();
+  const [q, setQ] = useState("");
+  const live = rep.templates.filter((t) => t.status === "published");
+  const match = (t: ReportTemplate) => !q || `${t.name} ${t.description} ${t.question} ${t.audiences.join(" ")}`.toLowerCase().includes(q.toLowerCase());
+  const favs = live.filter((t) => rep.prefs.favourites.includes(t.id) && match(t));
+  const recent = rep.prefs.recent.filter((r) => live.some((t) => t.id === r.templateId)).slice(0, 4);
+  const sentCount = state.sentReports.length;
+  const mySchedules = state.reportSchedules.filter((s) => s.ownerId === state.currentUserId).length;
+  const results = useMemo(() => live.filter(match), [live, q]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (rel) lines.push(`v${rel.version} ${rel.name} is in ${rel.phase}${late ? `, ${late} days past its ${formatDate(rel.targetDate)} target` : `, on track for ${formatDate(rel.targetDate)}`}. ${ready} of ${items.length} items are ready for UAT.`);
-  if (rel?.gate) {
-    const fail = gateChecks(s, rel).filter((c) => !c.passed);
-    lines.push(fail.length ? `The ${rel.phase} gate is waiting; not yet met: ${fail.map((f) => f.label.toLowerCase()).join("; ")}.` : `The ${rel.phase} gate has everything it needs and is waiting for sign-off.`);
-  }
-  if (st.blocked.length) lines.push(`Blocked: ${st.blocked.map((b) => b.title).join(", ")}.`);
-  if (audience !== "Team" && risks.length) lines.push(`Top risks: ${risks.map((r) => `${r.title} (${r.severity.toLowerCase()})`).join("; ")}.`);
-  if (audience === "Leadership" && kpis.length) lines.push(`KPIs: ${kpis.map((k) => `${k.name} ${kpiOnTarget(k) ? "on target" : kpiGapLabel(k).toLowerCase()}`).join("; ")}.`);
-  if (audience === "Team") lines.push(`Overdue items: ${st.overdue.length}. Open RAID: ${st.openRaid.length}.`);
-  if (decisions.length) lines.push(`Decided this month: ${decisions.map((d) => `#${d.number} ${d.title}`).join("; ")}.`);
-  const ask = audience === "Client" && st.blocked.length ? "\n\nWhat we need from you: help to unblock the items above." : audience === "Leadership" && late ? "\n\nDecision needed: hold the date and cut scope, or move the date." : "";
-  return { title, body: lines.join("\n\n") + ask };
-}
-
-export default function ReportsPage() {
-  const { state, actions, toast } = useStore();
-  const [projectId, setProjectId] = useState(state.projects[0]!.id);
-  const [audience, setAudience] = useState<Audience>("Client");
-  const [openId, setOpenId] = useState<string | null>(null);
-  const reports = useMemo(() => [...state.reports].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [state.reports]);
-  const open = byId(state.reports, openId) ?? reports[0];
-  const [body, setBody] = useState<string | null>(null);
-  const text = body ?? open?.body ?? "";
-
-  const create = () => {
-    const d = draft(state, projectId, audience);
-    const id = actions.saveReport({ projectId, audience, title: d.title, body: d.body });
-    setOpenId(id);
-    setBody(null);
+  const card = (t: ReportTemplate) => {
+    const locked = rep.locked(t);
+    const fav = rep.prefs.favourites.includes(t.id);
+    const scope = defaultScope(state, t, rep.role);
+    const inner = (
+      <>
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-semibold">{t.name}</span>
+              {!t.system && <Tag tone="blue">{t.replaces ? "Adjusted" : "Custom"}</Tag>}
+              {locked && (
+                <Tag>
+                  <Lock size={11} /> Not in plan
+                </Tag>
+              )}
+            </div>
+            <p className="mt-1 text-[13px] text-muted">{t.description}</p>
+          </div>
+        </div>
+        <p className="text-[13px]">
+          <span className="text-muted">Answers: </span>
+          {t.question}
+        </p>
+        <div className="mt-auto flex flex-wrap items-center gap-1">
+          {t.audiences.map((a) => (
+            <AudienceTag key={a} a={a} />
+          ))}
+          <span className="ml-auto text-xs text-faint">{t.scopes.map((s) => s[0]!.toUpperCase() + s.slice(1)).join(" · ")}</span>
+        </div>
+      </>
+    );
+    return (
+      <div key={t.id} className="group relative">
+        {locked ? (
+          <div className="flex h-full flex-col gap-2.5 rounded-lg border border-dashed border-line p-4 opacity-70" title={`Available on a higher plan than ${rep.planName}. Ask your workspace owner.`}>
+            {inner}
+          </div>
+        ) : (
+          <Link href={viewHref(t.id, scope)} className="press flex h-full flex-col gap-2.5 rounded-lg border border-line p-4 hover:bg-hover">
+            {inner}
+          </Link>
+        )}
+        {!locked && (
+          <button type="button" aria-label={fav ? `Remove ${t.name} from favourites` : `Add ${t.name} to favourites`} aria-pressed={fav} onClick={() => actions.toggleFavourite(t.id)} className={cx("absolute right-2 top-2 flex size-7 items-center justify-center rounded hover:bg-active", fav ? "text-tone-yellow" : "text-faint opacity-0 group-hover:opacity-100 focus:opacity-100")}>
+            <Star size={15} fill={fav ? "currentColor" : "none"} />
+          </button>
+        )}
+      </div>
+    );
   };
 
   return (
     <Page crumbs={[{ label: "Reports" }]} width="wide">
-      <PageHeader title="Reports" lead="Stakeholder updates drafted from live data. Edit until you send; then they're locked as a record." />
+      <PageHeader
+        title="Reports"
+        lead="Each report answers one question for one audience, shows what changed since last period, and becomes a locked record once sent."
+        actions={
+          <>
+            <Link href="/reports/sent">
+              <Button variant="secondary">
+                <Archive size={14} /> Sent <span className="text-muted">{sentCount}</span>
+              </Button>
+            </Link>
+            <Link href="/reports/schedules">
+              <Button variant="secondary">
+                <CalendarClock size={14} /> My schedules {mySchedules ? <span className="text-muted">{mySchedules}</span> : null}
+              </Button>
+            </Link>
+            {rep.can("configure") && (
+              <Link href="/settings/reports">
+                <Button variant="ghost">
+                  <Settings2 size={14} /> Report settings
+                </Button>
+              </Link>
+            )}
+          </>
+        }
+      />
 
-      <section className="flex flex-wrap items-center gap-2 rounded-lg border border-line p-3">
-        <Sparkles size={15} className="ml-1 text-tone-purple" />
-        <span className="text-sm font-medium">Draft an update for</span>
-        <Select aria-label="Project" value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-48">
-          {state.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </Select>
-        <Segmented label="Audience" value={audience} onChange={setAudience} options={[{ id: "Client", label: "Client" }, { id: "Leadership", label: "Leadership" }, { id: "Team", label: "Team" }]} />
-        <span className="flex-1" />
-        <Button variant="primary" onClick={create}>Draft it</Button>
-      </section>
+      <div className="relative max-w-md">
+        <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-faint" />
+        <Input aria-label="Search reports" placeholder="Search reports, questions or audiences" value={q} onChange={(e) => setQ(e.target.value)} className="w-full pl-8" />
+      </div>
 
-      {reports.length === 0 ? (
-        <EmptyState icon={<FileText size={22} />} title="No reports yet" body="Pick a project and audience, then draft. The text comes from releases, gates, RAID, KPIs and decisions — nobody retypes it." />
+      {!q && recent.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="flex items-center gap-1.5 text-[13px] font-semibold text-muted">
+            <Clock size={14} /> Recently opened
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            {recent.map((r) => {
+              const t = live.find((x) => x.id === r.templateId)!;
+              return (
+                <Link key={`${r.templateId}-${r.scope.id}`} href={viewHref(r.templateId, r.scope)} className="press inline-flex items-center gap-2 rounded-md border border-line px-3 py-1.5 text-[13px] hover:bg-hover">
+                  <span className="font-medium">{t.name}</span>
+                  <span className="text-muted">{scopeLabel(state, r.scope)}</span>
+                  <span className="text-xs text-faint">{relative(r.at)}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {favs.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
+            <Star size={15} className="text-tone-yellow" fill="currentColor" /> Favourites
+          </h2>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{favs.map(card)}</div>
+        </section>
+      )}
+
+      {q ? (
+        results.length ? (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{results.map(card)}</div>
+        ) : (
+          <EmptyState icon={<Search size={22} />} title={`No report matches “${q}”`} body="Try a question like “on track” or an audience like “client”." />
+        )
       ) : (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
-          <ul className="flex flex-col gap-1">
-            {reports.map((r) => (
-              <li key={r.id}>
-                <button type="button" onClick={() => { setOpenId(r.id); setBody(null); }} className={cx("press flex w-full flex-col gap-1 rounded-lg px-3 py-2.5 text-left", open?.id === r.id ? "bg-active" : "hover:bg-hover")}>
-                  <span className="line-clamp-2 text-[13px] font-medium">{r.title}</span>
-                  <span className="flex items-center gap-2 text-xs text-muted"><StatusTag status={r.status} className="h-5 px-1.5 text-[11px]" />{r.audience} · {formatDate(r.createdAt, { year: false })}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {open && (
-            <section key={open.id} className="anim-enter flex flex-col gap-4">
-              <SectionTitle
-                hint={`${open.audience} · ${byId(state.projects, open.projectId)?.name}`}
-                right={
-                  <div className="flex items-center gap-2">
-                    <Button size="sm" variant="ghost" onClick={() => { navigator.clipboard?.writeText(`${open.title}\n\n${text}`); toast("Copied"); }}><Copy size={13} /> Copy</Button>
-                    {open.status === "Draft" && <ConfirmButton size="sm" variant="primary" title="Mark this report as sent?" body="Sent reports are locked so the record matches what stakeholders received. To change it later, you'll start a new draft." confirm="Mark as sent" onConfirm={() => { if (body !== null) actions.updateReport(open.id, { body }); actions.sendReport(open.id); setBody(null); }}><Send size={13} /> Mark as sent</ConfirmButton>}
-                  </div>
-                }
-              >
-                {open.title}
-              </SectionTitle>
-              {open.status === "Sent" ? (
-                <>
-                  <p className="flex items-center gap-1.5 text-[13px] text-muted"><Lock size={13} /> Sent {formatDate(open.sentAt!)} · locked</p>
-                  <div className="whitespace-pre-wrap rounded-lg bg-callout px-5 py-4 text-sm leading-relaxed">{open.body}</div>
-                </>
-              ) : (
-                <Textarea value={text} onChange={(e) => setBody(e.target.value)} onBlur={() => body !== null && actions.updateReport(open.id, { body })} className="min-h-[300px] text-[15px]" />
-              )}
-              <div className="flex items-center gap-2 text-xs text-muted">
-                <Avatar name={byId(state.users, open.authorId)?.name ?? "?"} tone={byId(state.users, open.authorId)?.tone} size={18} />
-                Drafted by {byId(state.users, open.authorId)?.name} from live data on {formatDate(open.createdAt)}
+        GROUPS.map((g) => {
+          const ts = live.filter((t) => t.audiences[0] === g.a);
+          return (
+            <section key={g.a} className="flex flex-col gap-3">
+              <div>
+                <h2 className="text-[15px] font-semibold">{g.title}</h2>
+                <p className="text-[13px] text-muted">{g.lead}</p>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {ts.map(card)}
+                {g.a === "Team" && (
+                  <Link href="/tasks" className="press flex flex-col gap-2.5 rounded-lg border border-line p-4 hover:bg-hover">
+                    <span className="flex items-center gap-1.5 font-semibold">
+                      <ListChecks size={15} /> My work
+                    </span>
+                    <p className="text-[13px] text-muted">Your own items, tasks and approvals. A live view, not a report: it&apos;s never sent.</p>
+                    <span className="mt-auto inline-flex items-center gap-0.5 text-[13px] text-muted">
+                      Open my work <ChevronRight size={14} />
+                    </span>
+                  </Link>
+                )}
               </div>
             </section>
-          )}
-        </div>
+          );
+        })
       )}
     </Page>
   );

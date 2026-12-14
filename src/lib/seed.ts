@@ -1,10 +1,12 @@
+import { withReporting } from "./report-seed";
+import { DEFAULT_REPORT_SETTINGS } from "./report-catalog";
 import type { AppState, BacklogItem, ItemPhase, ItemStatus, ItemType, Priority, RaciRole } from "./types";
 
 /**
  * Demo workspace. Everything on screen is computed from this.
  * Bump SEED_VERSION when you change it so browsers drop their saved copy.
  */
-export const SEED_VERSION = 11;
+export const SEED_VERSION = 12;
 
 const roles = (r: Partial<Record<RaciRole, string | null>>): Record<RaciRole, string | null> => ({
   "Product Manager": null,
@@ -49,6 +51,10 @@ function item(projectId: string, prefix: string, type: ItemType, title: string, 
 }
 
 export function createSeed(): AppState {
+  return withReporting(createBase());
+}
+
+function createBase(): AppState {
   n = 0;
   for (const k of Object.keys(counters)) delete counters[k];
 
@@ -140,6 +146,13 @@ export function createSeed(): AppState {
     version: SEED_VERSION,
     workspace: { name: "Opex PMO" },
     currentUserId: "u-rana",
+    portfolios: [],
+    reportSettings: DEFAULT_REPORT_SETTINGS,
+    reportTemplates: [],
+    sentReports: [],
+    reportSchedules: [],
+    reportSnapshots: [],
+    reportPrefs: {},
     readNotificationsAt: null,
     users: [
       { id: "u-rana", name: "Rana Khalil", email: "rana@opex.com.sa", password: "demo1234", tone: "purple", role: "Owner", title: "Head of PMO", department: "PMO", active: true },

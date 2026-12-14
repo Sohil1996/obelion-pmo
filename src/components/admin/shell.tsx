@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { ChevronRight, FileClock, Gauge, Layers, LayoutGrid, LogOut, Menu as MenuIcon, Monitor, Moon, Settings, ShieldCheck, Sun, Users, X } from "lucide-react";
+import { BarChart3, ChevronRight, FileClock, Gauge, Layers, LayoutGrid, LogOut, Menu as MenuIcon, Monitor, Moon, Settings, ShieldCheck, Sun, Users, X } from "lucide-react";
 import { useAdmin } from "@/lib/admin-store";
 import { useTheme } from "@/lib/theme";
 import { IconButton, Logo, Menu, MenuItem, Tag, cx } from "../ui";
@@ -68,6 +68,7 @@ function AdminNav({ onClose }: { onClose?: () => void }) {
         <Item href="/admin" exact icon={<Gauge size={16} />}>Overview</Item>
         <Item href="/admin/tenants" icon={<LayoutGrid size={16} />} badge={<span title={`${admin.state.tenants.length} tenants${attention ? `, ${attention} on trial or suspended` : ""}`} className="text-[11px] tabular-nums text-faint">{admin.state.tenants.length}</span>}>Tenants</Item>
         <Item href="/admin/plans" icon={<Layers size={16} />}>Plans</Item>
+        <Item href="/admin/reporting" icon={<BarChart3 size={16} />}>Reporting</Item>
         <Item href="/admin/people" icon={<Users size={16} />}>People</Item>
         <Item href="/admin/audit" icon={<FileClock size={16} />}>Audit log</Item>
         <Item href="/admin/settings" icon={<Settings size={16} />}>Settings</Item>

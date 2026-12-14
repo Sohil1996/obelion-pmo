@@ -361,6 +361,31 @@ function useAdminStoreImpl() {
       endSupport(expired = false) {
         mutate((st) => (st.support ? log({ ...st, support: null }, { tenantId: st.support.tenantId, action: expired ? "Support access expired" : "Ended support access", detail: tname(st.support.tenantId) }) : st));
       },
+      /* Reporting platform */
+      setWidgetRelease(id: string, released: boolean) {
+        mutate((st) => log({ ...st, reporting: { ...st.reporting, widgets: { ...st.reporting.widgets, [id]: { ...st.reporting.widgets[id]!, released, updatedAt: todayISO() } } } }, { tenantId: null, action: released ? "Released widget" : "Withdrew widget", detail: id }));
+      },
+      publishWidgetVersion(id: string) {
+        mutate((st) => {
+          const w = st.reporting.widgets[id]!;
+          const [maj, min] = w.version.split(".").map(Number);
+          const v = `${maj}.${(min ?? 0) + 1}`;
+          return log({ ...st, reporting: { ...st.reporting, widgets: { ...st.reporting.widgets, [id]: { ...w, version: v, updatedAt: todayISO() } } } }, { tenantId: null, action: "Published widget version", detail: id, before: w.version, after: v });
+        });
+      },
+      saveSystemTemplate(t: import("./report-types").ReportTemplate) {
+        mutate((st) => log({ ...st, reporting: { ...st.reporting, systemTemplates: st.reporting.systemTemplates.map((x) => (x.id === t.id ? { ...t, updatedAt: todayISO() } : x)) } }, { tenantId: null, action: "Edited system template", detail: t.name }));
+      },
+      setReportDefaults(d: AdminState["reporting"]["defaults"], label: string) {
+        mutate((st) => log({ ...st, reporting: { ...st.reporting, defaults: d } }, { tenantId: null, action: "Changed report defaults", detail: label }));
+      },
+      setPackaging(planId: string, typeId: string, on: boolean) {
+        mutate((st) => {
+          const cur = st.reporting.packaging[planId] ?? [];
+          const next = on ? [...new Set([...cur, typeId])] : cur.filter((x) => x !== typeId);
+          return log({ ...st, reporting: { ...st.reporting, packaging: { ...st.reporting.packaging, [planId]: next } } }, { tenantId: null, action: on ? "Added report to plan" : "Removed report from plan", detail: `${typeId} · ${st.plans.find((p) => p.id === planId)?.name ?? planId}` });
+        });
+      },
       resetDemo() {
         setState(createAdminSeed());
       },

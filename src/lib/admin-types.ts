@@ -137,6 +137,14 @@ export interface PlatformSettings {
   supportMinutes: number;
 }
 
+export interface ReportingPlatform {
+  widgets: Record<string, { version: string; released: boolean; updatedAt: string }>;
+  systemTemplates: import("./report-types").ReportTemplate[];
+  defaults: { thresholds: import("./report-types").Thresholds; pdf: { pageSize: "A4" | "Letter"; orientation: "landscape" | "portrait"; cover: boolean } };
+  /** Report types (system template ids) each plan includes. */
+  packaging: Record<string, string[]>;
+}
+
 export interface AdminState {
   version: number;
   plans: Plan[];
@@ -147,4 +155,5 @@ export interface AdminState {
   audit: AuditEntry[];
   settings: PlatformSettings;
   support: SupportSession | null;
+  reporting: ReportingPlatform;
 }

@@ -129,6 +129,11 @@ export interface Project {
   resources: Resource[];
   environments: Environment[];
   createdAt: string;
+  /** Used by rule-based report portfolios. */
+  department?: string;
+  programme?: string;
+  type?: string;
+  tags?: string[];
 }
 
 export interface Comment {
@@ -211,6 +216,8 @@ export interface Release {
   notes: string;
   scope: { frozenAt: string; by: string; itemIds: string[] } | null;
   measurement: { metric: string; value: string; source: string; lesson: string } | null;
+  /** When the release entered each phase, and when a gate sent it back. */
+  phaseHistory?: { phase: ReleasePhase; enteredAt: string; sendBacks: string[] }[];
 }
 
 export interface Kpi {
@@ -238,6 +245,9 @@ export interface Milestone {
   title: string;
   date: string;
   done: boolean;
+  /** The first agreed date; date moves when re-planned. */
+  baseline?: string;
+  doneAt?: string;
 }
 
 export interface Persona {
@@ -298,6 +308,9 @@ export interface RaidEntry {
   status: "Open" | "Mitigating" | "Closed";
   ownerId: string | null;
   mitigation: string;
+  raisedAt?: string;
+  /** A decision someone must take, with an owner and a due date. */
+  decision?: { question: string; ownerId: string | null; due: string } | null;
 }
 
 export interface Report {
@@ -368,4 +381,12 @@ export interface AppState {
   integrations: Integrations;
   activity: Activity[];
   readNotificationsAt: string | null;
+  /* Reporting */
+  portfolios: import("./report-types").Portfolio[];
+  reportSettings: import("./report-types").ReportSettings;
+  reportTemplates: import("./report-types").ReportTemplate[];
+  sentReports: import("./report-types").SentReport[];
+  reportSchedules: import("./report-types").Schedule[];
+  reportSnapshots: import("./report-types").Snapshot[];
+  reportPrefs: Record<string, import("./report-types").ReportPrefs>;
 }

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { Blocks, Bot, Building, GitBranch, MessageSquare, Monitor, Moon, Palette, PenTool, Play, Sparkles, Sun, Trash2, Workflow, Zap } from "lucide-react";
+import { BarChart3, Blocks, Bot, Building, GitBranch, MessageSquare, Monitor, Moon, Palette, PenTool, Play, Sparkles, Sun, Trash2, Workflow, Zap } from "lucide-react";
 import { Page } from "@/components/shell";
 import { Button, ConfirmButton, cx, Field, IconButton, Input, PageHeader, Progress, ProjectIcon, SectionTitle, Select, StatusTag, Switch, Tabs, Tag, Textarea } from "@/components/ui";
 import { useMe, useStore } from "@/lib/store";
@@ -11,7 +11,7 @@ import { useTheme, type ThemePref } from "@/lib/theme";
 import { formatDateTime } from "@/lib/dates";
 import { GATE_KEEPER, ITEM_PHASES, ITEM_TYPES, RELEASE_PHASES, RULE_ACTIONS, RULE_TARGETS, RULE_TRIGGERS, type Rule } from "@/lib/types";
 
-const TABS = ["workspace", "integrations", "automations", "lifecycle", "appearance"] as const;
+const TABS = ["workspace", "integrations", "automations", "lifecycle", "reports", "appearance"] as const;
 type TabId = (typeof TABS)[number];
 
 function SettingsView() {
@@ -19,18 +19,22 @@ function SettingsView() {
   const router = useRouter();
   const raw = search.get("tab");
   const tab: TabId = (TABS as readonly string[]).includes(raw ?? "") ? (raw as TabId) : "workspace";
+  useEffect(() => {
+    if (raw === "reports") router.replace("/settings/reports");
+  }, [raw, router]);
   return (
     <Page crumbs={[{ label: "Settings" }]}>
       <PageHeader title="Settings" lead="Workspace, integrations, automations and how the app looks. Your own details are on your Profile." />
       <Tabs<TabId>
         label="Settings sections"
         value={tab}
-        onChange={(t) => router.replace(t === "workspace" ? "/settings" : `/settings?tab=${t}`, { scroll: false })}
+        onChange={(t) => (t === "reports" ? router.push("/settings/reports") : router.replace(t === "workspace" ? "/settings" : `/settings?tab=${t}`, { scroll: false }))}
         tabs={[
           { id: "workspace", label: "Workspace", icon: <Building size={15} /> },
           { id: "integrations", label: "Integrations", icon: <Blocks size={15} /> },
           { id: "automations", label: "Automations", icon: <Zap size={15} /> },
           { id: "lifecycle", label: "Lifecycle", icon: <Workflow size={15} /> },
+          { id: "reports", label: "Reports", icon: <BarChart3 size={15} /> },
           { id: "appearance", label: "Appearance", icon: <Palette size={15} /> },
         ]}
         className="-mb-3"

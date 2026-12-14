@@ -1,7 +1,9 @@
 import type { AdminState, ApiKey, AuditEntry, Limits, Plan, Tenant, TenantUser } from "./admin-types";
 import { toISO, todayISO } from "./dates";
+import { SYSTEM_TEMPLATES, WIDGETS } from "./report-catalog";
+import { SYSTEM_THRESHOLDS } from "./reporting";
 
-export const ADMIN_SEED_VERSION = 1;
+export const ADMIN_SEED_VERSION = 2;
 
 /** Dates relative to today so trials, renewals and "last active" stay meaningful. */
 const day = (n: number) => {
@@ -110,5 +112,17 @@ export function createAdminSeed(): AdminState {
       supportMinutes: 60,
     },
     support: null,
+    reporting: {
+      widgets: Object.fromEntries(WIDGETS.map((w) => [w.id, { version: ["table.exceptions", "chart.heatmap"].includes(w.id) ? "1.2" : w.id === "table.decisions" ? "0.9" : "1.0", released: w.id !== "table.decisions", updatedAt: w.id === "table.exceptions" ? "2026-12-02" : "2026-11-10" }])),
+      systemTemplates: SYSTEM_TEMPLATES,
+      defaults: { thresholds: SYSTEM_THRESHOLDS, pdf: { pageSize: "A4", orientation: "landscape", cover: true } },
+      packaging: {
+        "pl-free": ["sys-status", "sys-kpi"],
+        "pl-starter": ["sys-status", "sys-kpi", "sys-client"],
+        "pl-team": ["sys-status", "sys-kpi", "sys-client", "sys-exceptions", "sys-readiness"],
+        "pl-business": ["sys-status", "sys-kpi", "sys-client", "sys-exceptions", "sys-readiness", "sys-gates"],
+        "pl-enterprise": SYSTEM_TEMPLATES.map((t) => t.id),
+      },
+    },
   };
 }

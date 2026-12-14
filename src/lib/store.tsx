@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createSeed, SEED_VERSION } from "./seed";
 import { todayISO } from "./dates";
+import { reportActions } from "./report-actions";
 import { byId, decisionAudience, gateChecks, gateKeeper, nextReleasePhase, nextVersion } from "./selectors";
 import {
   ITEM_PHASES,
@@ -102,6 +103,7 @@ function useAppStore() {
     });
 
     return {
+      ...reportActions(s, mutate, toast, uid),
       /* ── Session ── */
       signIn(email: string, password: string): string | null {
         const u = s().users.find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
@@ -268,6 +270,7 @@ function useAppStore() {
                   phase: to,
                   gate: null,
                   evidence: {},
+                  phaseHistory: [...(r.phaseHistory ?? []), { phase: to, enteredAt: todayISO(), sendBacks: [] }],
                   signoffs: [...r.signoffs, { id: uid("s"), from: r.phase, to, role: k.role, userId: st.currentUserId, at: new Date().toISOString(), outcome: "Approved", note }],
                 }),
               },
@@ -446,12 +449,13 @@ function useAppStore() {
         }));
       },
       addMilestone(m: Omit<Milestone, "id" | "done">) {
-        mutate((st) => ({ ...st, milestones: [...st.milestones, { ...m, id: uid("m"), done: false }] }), { text: `added milestone “${m.title}”`, projectId: m.projectId });
+        mutate((st) => ({ ...st, milestones: [...st.milestones, { baseline: m.date, ...m, id: uid("m"), done: false }] }), { text: `added milestone “${m.title}”`, projectId: m.projectId });
         toast("Milestone added", { tone: "success" });
       },
       updateMilestone(id: string, p: Partial<Milestone>) {
         const m = byId(s().milestones, id);
-        mutate((st) => ({ ...st, milestones: patch(st.milestones, id, p) }), p.done ? { text: `completed milestone “${m?.title}”`, projectId: m?.projectId } : undefined);
+        const extra: Partial<Milestone> = { ...(m && !m.baseline && p.date && p.date !== m.date ? { baseline: m.date } : {}), ...(p.done === true ? { doneAt: todayISO() } : p.done === false ? { doneAt: undefined } : {}) };
+        mutate((st) => ({ ...st, milestones: patch(st.milestones, id, { ...p, ...extra }) }), p.done ? { text: `completed milestone “${m?.title}”`, projectId: m?.projectId } : undefined);
       },
       deleteMilestone(id: string) {
         const prev = snapshot();
@@ -534,7 +538,7 @@ function useAppStore() {
 
       /* ── RAID ── */
       addRaid(data: Omit<RaidEntry, "id" | "status">) {
-        mutate((st) => ({ ...st, raid: [...st.raid, { ...data, id: uid("rd"), status: "Open" }] }), { text: `logged ${data.type.toLowerCase()} “${data.title}”`, projectId: data.projectId });
+        mutate((st) => ({ ...st, raid: [...st.raid, { raisedAt: todayISO(), ...data, id: uid("rd"), status: "Open" }] }), { text: `logged ${data.type.toLowerCase()} “${data.title}”`, projectId: data.projectId });
         toast(`${data.type} logged`, { tone: "success" });
       },
       updateRaid(id: string, p: Partial<RaidEntry>) {

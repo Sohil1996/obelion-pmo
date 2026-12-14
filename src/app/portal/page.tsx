@@ -4,6 +4,8 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, CheckCircle2, ClipboardCheck, FileText, Gavel, ListChecks, LogOut, Mail, MessageSquarePlus, Rocket, ShieldCheck, X } from "lucide-react";
 import { useStore } from "@/lib/store";
+import type { SentReport } from "@/lib/report-types";
+import { SentReportView } from "@/components/reports/sent-view";
 import { formatDate } from "@/lib/dates";
 import { byId, isItemDone, isShipped, isValidated } from "@/lib/selectors";
 import { RELEASE_PHASES, type BacklogItem, type Client } from "@/lib/types";
@@ -136,7 +138,10 @@ function PortalHome({ client, onSignOut, preview }: { client: Client; onSignOut:
   const pids = new Set(projects.map((p) => p.id));
   const uat = state.releases.filter((r) => pids.has(r.projectId) && r.phase === "UAT");
   const toValidate = state.items.filter((i) => pids.has(i.projectId) && i.type !== "Epic" && !isShipped(byId(state.releases, i.releaseId)) && (!i.reqValidation?.client || (i.acceptance.length > 0 && !i.acValidation?.client)) && i.description);
-  const reports = state.reports.filter((r) => pids.has(r.projectId) && r.audience === "Client" && r.status === "Sent");
+  // Only client-audience reports whose every project belongs to this client.
+  const reports = state.sentReports
+    .filter((r) => r.audience === "Client" && !r.correctedBy && (r.frozen ? r.frozen.projects.length > 0 && r.frozen.projects.every((p) => pids.has(p.id)) : r.scope.kind === "project" && pids.has(r.scope.id)))
+    .sort((a, b) => b.sentAt.localeCompare(a.sentAt));
 
   const sections = ([
     ["overview", "Progress", share.progress, 0],
@@ -337,20 +342,27 @@ function Pill({ ok, label }: { ok: boolean; label: string }) {
   return <span className={cx("hidden items-center gap-1 rounded-full px-2 py-0.5 text-xs sm:flex", ok ? "bg-tone-green-bg text-tone-green" : "bg-tone-gray-bg text-muted")}>{ok && <Check size={11} />}{label}</span>;
 }
 
-function Reports({ reports }: { reports: ReturnType<typeof useStore>["state"]["reports"] }) {
-  const { state } = useStore();
+function Reports({ reports }: { reports: SentReport[] }) {
   const [open, setOpen] = useState<string | null>(reports[0]?.id ?? null);
   if (!reports.length) return <Empty icon={<FileText size={22} />} title="No reports yet" body="Status reports your project team sends you will be kept here." />;
   return (
     <ul className="flex flex-col gap-2">
       {reports.map((r) => (
         <li key={r.id} className="rounded-xl border border-line">
-          <button type="button" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left">
+          <button type="button" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)} className="flex w-full flex-wrap items-center gap-3 px-4 py-3 text-left">
             <FileText size={16} className="text-muted" />
-            <span className="flex-1 text-sm font-medium">{r.title}</span>
-            <span className="text-[13px] text-muted">{byId(state.users, r.authorId)?.name} · {formatDate(r.sentAt ?? r.createdAt)}</span>
+            <span className="flex-1 text-sm font-medium">
+              {r.frozen ? `${r.templateName} · ${r.scopeLabel}` : r.narrative}
+              {r.version > 1 && <Tag className="ml-2">Corrected version</Tag>}
+            </span>
+            <span className="text-[13px] text-muted">{r.frozen ? r.period.label.split(" · ").pop() : ""} · sent {formatDate(r.sentAt.slice(0, 10))}</span>
           </button>
-          {open === r.id && <div className="anim-fade whitespace-pre-wrap border-t border-line px-4 py-4 text-sm leading-relaxed">{r.body}</div>}
+          {open === r.id && (
+            <div className="anim-fade border-t border-line px-4 py-5">
+              {r.message && <p className="mb-4 text-sm">{r.message}</p>}
+              <SentReportView r={r} drill={false} />
+            </div>
+          )}
         </li>
       ))}
     </ul>
