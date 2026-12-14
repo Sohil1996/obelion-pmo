@@ -2,14 +2,14 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, CalendarCheck, Check, CheckCircle2, Menu, Presentation, ClipboardCheck, FileText, Gavel, ListChecks, LogOut, MessageSquarePlus, Rocket, ShieldCheck, X } from "lucide-react";
+import { ArrowLeft, CalendarCheck, Check, CheckCircle2, ChevronRight, ExternalLink, FlaskConical, Menu, MessageSquare, Send, Presentation, ClipboardCheck, FileText, Gavel, ListChecks, LogOut, MessageSquarePlus, Rocket, ShieldCheck, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import type { SentReport } from "@/lib/report-types";
 import { SentReportView } from "@/components/reports/sent-view";
-import { formatDate } from "@/lib/dates";
+import { formatDate, formatDateTime } from "@/lib/dates";
 import { byId, clientProjectIds, isItemDone, isShipped, isValidated } from "@/lib/selectors";
-import { RELEASE_PHASES, type BacklogItem, type Client } from "@/lib/types";
-import { Button, Field, Input, Logo, Modal, ProjectIcon, StatusTag, Tag, Textarea, cx } from "@/components/ui";
+import { RELEASE_PHASES, type BacklogItem, type Client, type PortalShare, type Release } from "@/lib/types";
+import { Avatar, Button, Drawer, Field, Input, Logo, Modal, ProjectIcon, StatusTag, Tag, Textarea, cx } from "@/components/ui";
 import { DEMO_TONE, fmtSlot, nextSlot } from "@/lib/demo";
 
 export default function PortalPage() {
@@ -92,7 +92,10 @@ function PortalHome({ client, viewerName, viewerId, projectIds, onSignOut, previ
 
   const [menu, setMenu] = useState(false);
   const ICONS: Record<Section, React.ReactNode> = { overview: <Rocket size={16} />, approvals: <CheckCircle2 size={16} />, validate: <ClipboardCheck size={16} />, reports: <FileText size={16} />, demos: <Presentation size={16} />, requests: <MessageSquarePlus size={16} />, history: <Gavel size={16} /> };
-  const go = (v: Section) => { setSec(v); setMenu(false); };
+  const [proj, setProj] = useState<string | null>(null);
+  const go = (v: Section) => { setSec(v); setProj(null); setMenu(false); };
+  const openProject = (id: string) => { setProj(id); setMenu(false); window.scrollTo?.(0, 0); };
+  const projOpen = proj ? byId(state.projects, proj) : undefined;
   const current = sections.find((x) => x[0] === sec);
 
   const nav = (
@@ -101,9 +104,9 @@ function PortalHome({ client, viewerName, viewerId, projectIds, onSignOut, previ
         <button
           key={id}
           type="button"
-          aria-current={sec === id ? "page" : undefined}
+          aria-current={sec === id && !proj ? "page" : undefined}
           onClick={() => go(id as Section)}
-          className={cx("press flex min-h-[32px] items-center gap-2.5 rounded-md px-2.5 text-left text-sm", sec === id ? "bg-active font-medium text-text" : "text-muted hover:bg-hover hover:text-text")}
+          className={cx("press flex min-h-[32px] items-center gap-2.5 rounded-md px-2.5 text-left text-sm", sec === id && !proj ? "bg-active font-medium text-text" : "text-muted hover:bg-hover hover:text-text")}
         >
           <span className="flex w-4 shrink-0 justify-center">{ICONS[id as Section]}</span>
           <span className="flex-1">{label}</span>
@@ -119,6 +122,17 @@ function PortalHome({ client, viewerName, viewerId, projectIds, onSignOut, previ
       </div>
       <span className="mx-1.5 self-start rounded-full bg-tone-orange-bg px-2 py-0.5 text-xs font-medium text-tone-orange">Client portal · {client.name}</span>
       {nav}
+      {projects.length > 0 && (
+        <div className="flex flex-col gap-0.5">
+          <span className="px-2.5 pb-1 text-xs font-medium text-faint">Projects</span>
+          {projects.map((p) => (
+            <button key={p.id} type="button" aria-current={proj === p.id ? "page" : undefined} onClick={() => openProject(p.id)} className={cx("press flex min-h-[32px] items-center gap-2.5 rounded-md px-2.5 text-left text-sm", proj === p.id ? "bg-active font-medium text-text" : "text-muted hover:bg-hover hover:text-text")}>
+              <ProjectIcon letter={p.letter} tone={p.tone} size={16} />
+              <span className="min-w-0 flex-1 truncate">{p.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="mt-auto flex flex-col gap-2 border-t border-line pt-3">
         <div className="flex items-center gap-2.5 px-1.5">
           <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-tone-orange-bg text-xs font-semibold text-tone-orange">{viewerName.split(" ").map((x) => x[0]).slice(0, 2).join("")}</span>
@@ -142,10 +156,19 @@ function PortalHome({ client, viewerName, viewerId, projectIds, onSignOut, previ
         {preview && <div className="bg-tone-orange-bg px-4 py-1.5 text-center text-[13px] text-tone-orange">Preview · this is exactly what {viewerName} sees. Nothing you do here is sent.</div>}
         <header className="sticky top-0 z-10 flex h-12 items-center gap-2 bg-bg/85 px-3 backdrop-blur-md sm:px-4 lg:hidden">
           <button type="button" aria-label="Open menu" onClick={() => setMenu(true)} className="flex size-8 items-center justify-center rounded-md hover:bg-hover"><Menu size={18} /></button>
-          <span className="text-sm font-medium">{current?.[1]}</span>
+          <span className="text-sm font-medium">{projOpen ? projOpen.name : current?.[1]}</span>
         </header>
         <main className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-5 pb-24 pt-6 sm:px-10 sm:pt-10">
-          {sec === "overview" ? (
+          {projOpen ? (
+            <div className="flex flex-col gap-2">
+              <button type="button" onClick={() => go(sec)} className="flex items-center gap-1 self-start text-[13px] text-muted hover:text-text"><ArrowLeft size={13} /> Back</button>
+              <div className="flex items-center gap-3">
+                <ProjectIcon letter={projOpen.letter} tone={projOpen.tone} size={32} />
+                <h1 className="text-[28px] font-bold tracking-tight">{projOpen.name}</h1>
+              </div>
+              {projOpen.description && <p className="text-[15px] text-muted">{projOpen.description}</p>}
+            </div>
+          ) : sec === "overview" ? (
             <div>
               <h1 className="text-[28px] font-bold tracking-tight">Hello, {viewerName.split(" ")[0]}</h1>
               <p className="mt-1 text-[15px] text-muted">{projects.length} {projects.length === 1 ? "project" : "projects"} with {state.workspace.name}{waiting ? ` · ${waiting} release${waiting === 1 ? "" : "s"} waiting for your approval` : ""}{toValidate.length ? ` · ${toValidate.length} requirement${toValidate.length === 1 ? "" : "s"} to validate` : ""}</p>
@@ -153,7 +176,7 @@ function PortalHome({ client, viewerName, viewerId, projectIds, onSignOut, previ
           ) : (
             <h1 className="text-[28px] font-bold tracking-tight">{current?.[1]}</h1>
           )}
-          {sec === "overview" && (waiting > 0 || toValidate.length > 0) && (
+          {!projOpen && sec === "overview" && (waiting > 0 || toValidate.length > 0) && (
             <div className="grid gap-3 sm:grid-cols-2">
               {waiting > 0 && share.uat && <button type="button" onClick={() => go("approvals")} className="press flex items-center gap-3 rounded-lg border border-line p-4 text-left hover:bg-hover"><CheckCircle2 size={18} className="text-tone-orange" /><span className="flex-1"><span className="block text-sm font-medium">{waiting} release{waiting === 1 ? "" : "s"} to approve</span><span className="block text-xs text-muted">Test, then approve or ask for changes</span></span></button>}
               {toValidate.length > 0 && share.requirements && <button type="button" onClick={() => go("validate")} className="press flex items-center gap-3 rounded-lg border border-line p-4 text-left hover:bg-hover"><ClipboardCheck size={18} className="text-tone-blue" /><span className="flex-1"><span className="block text-sm font-medium">{toValidate.length} requirement{toValidate.length === 1 ? "" : "s"} to validate</span><span className="block text-xs text-muted">Confirm they say what you need</span></span></button>}
@@ -161,14 +184,18 @@ function PortalHome({ client, viewerName, viewerId, projectIds, onSignOut, previ
           )}
           {projects.length === 0 ? (
             <Empty icon={<ShieldCheck size={22} />} title="No projects shared with you yet" body="Your project team will add you to your projects. You'll see them here as soon as they do." />
+          ) : projOpen ? (
+            <div key={projOpen.id} className="anim-enter">
+              <ProjectDetail pid={projOpen.id} reports={reports} share={share} onGo={go} viewerName={viewerName} viewerId={viewerId} preview={preview} />
+            </div>
           ) : (
             <div key={sec} className="anim-enter">
-              {sec === "overview" && <Overview projectIds={projects.map((p) => p.id)} onGo={go} />}
-              {sec === "approvals" && <SignOffs client={client} releases={uat} viewerName={viewerName} viewerId={viewerId} preview={preview} />}
+              {sec === "overview" && <Overview projectIds={projects.map((p) => p.id)} onGo={go} onOpen={openProject} />}
+              {sec === "approvals" && <SignOffs client={client} releases={uat} viewerName={viewerName} viewerId={viewerId} preview={preview} onOpen={openProject} />}
               {sec === "validate" && <Validate client={client} items={toValidate} viewerName={viewerName} preview={preview} />}
-              {sec === "reports" && <Reports reports={reports} />}
+              {sec === "reports" && <Reports reports={reports} projectIds={projects.map((p) => p.id)} onOpen={openProject} />}
               {sec === "demos" && <Demos projectIds={projects.map((p) => p.id)} viewerId={viewerId} preview={preview} />}
-              {sec === "requests" && <Requests client={client} projectIds={projects.map((p) => p.id)} viewerName={viewerName} preview={preview} />}
+              {sec === "requests" && <Requests client={client} projectIds={projects.map((p) => p.id)} viewerName={viewerName} viewerId={viewerId} preview={preview} onOpen={openProject} />}
               {sec === "history" && <History projectIds={pids} viewerId={viewerId} viewerName={viewerName} />}
             </div>
           )}
@@ -179,24 +206,35 @@ function PortalHome({ client, viewerName, viewerId, projectIds, onSignOut, previ
   );
 }
 
-function Overview({ projectIds, onGo }: { projectIds: string[]; onGo: (s: Section) => void }) {
-  const { fullState: state } = useStore();
+function Overview({ projectIds, onGo, onOpen }: { projectIds: string[]; onGo: (s: Section) => void; onOpen: (pid: string) => void }) {
   return (
     <div className="flex flex-col gap-4">
-      {projectIds.map((pid) => {
+      {projectIds.map((pid) => <ProjectCard key={pid} pid={pid} onGo={onGo} onOpen={onOpen} />)}
+    </div>
+  );
+}
+
+function ProjectCard({ pid, onGo, onOpen }: { pid: string; onGo: (s: Section) => void; onOpen?: (pid: string) => void }) {
+  const { fullState: state } = useStore();
+  {
         const p = byId(state.projects, pid)!;
         // Published only: drafts and internal releases stay hidden.
         const rels = state.releases.filter((r) => r.projectId === pid && (r.published || r.phase === "UAT") && r.phase !== "Post-Release").sort((a, b) => a.targetDate.localeCompare(b.targetDate));
         const ms = state.milestones.filter((m) => m.projectId === pid && m.published).sort((a, b) => a.date.localeCompare(b.date));
         return (
-          <section key={pid} className="rounded-xl border border-line p-5">
-            <div className="flex items-center gap-3">
-              <ProjectIcon letter={p.letter} tone={p.tone} size={28} />
-              <div className="min-w-0 flex-1">
-                <h2 className="text-base font-semibold">{p.name}</h2>
-                <p className="truncate text-[13px] text-muted">{p.description}</p>
+          <section className="rounded-xl border border-line p-5">
+            {onOpen ? (
+              <div className="flex items-center gap-3">
+                <ProjectIcon letter={p.letter} tone={p.tone} size={28} />
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-base font-semibold">{p.name}</h2>
+                  <p className="truncate text-[13px] text-muted">{p.description}</p>
+                </div>
+                <Button size="sm" onClick={() => onOpen(pid)}>View project <ChevronRight size={13} /></Button>
               </div>
-            </div>
+            ) : (
+              <h2 className="text-base font-semibold">Progress</h2>
+            )}
             {ms.length > 0 && (
               <ol className="mt-4 flex flex-wrap gap-2" aria-label="Milestones">
                 {ms.map((m) => (
@@ -238,9 +276,7 @@ function Overview({ projectIds, onGo }: { projectIds: string[]; onGo: (s: Sectio
             </ul>
           </section>
         );
-      })}
-    </div>
-  );
+  }
 }
 
 function Demos({ projectIds, viewerId, preview }: { projectIds: string[]; viewerId: string | null; preview: boolean }) {
@@ -375,7 +411,7 @@ function History({ projectIds, viewerId, viewerName }: { projectIds: Set<string>
   );
 }
 
-function SignOffs({ client, releases, viewerName, viewerId, preview }: { client: Client; releases: ReturnType<typeof useStore>["state"]["releases"]; viewerName: string; viewerId: string | null; preview: boolean }) {
+function SignOffs({ client, releases, viewerName, viewerId, preview, onOpen }: { client: Client; releases: Release[]; viewerName: string; viewerId: string | null; preview: boolean; onOpen: (pid: string) => void }) {
   const { fullState: state, actions } = useStore();
   const [comment, setComment] = useState<Record<string, string>>({});
   const [rejecting, setRejecting] = useState<string | null>(null);
@@ -390,15 +426,13 @@ function SignOffs({ client, releases, viewerName, viewerId, preview }: { client:
           <li key={r.id} className="rounded-xl border border-line p-5">
             <div className="flex flex-wrap items-center gap-2">
               <ProjectIcon letter={p.letter} tone={p.tone} size={20} />
-              <h2 className="font-semibold">{p.name} · v{r.version} {r.name}</h2>
+              <h2 className="font-semibold">v{r.version} {r.name}</h2>
+              <button type="button" onClick={() => onOpen(p.id)} className="text-[13px] text-link hover:underline">{p.name} →</button>
               <span className="flex-1" />
               <span className="text-[13px] text-muted">UAT ends {formatDate(r.targetDate)}</span>
             </div>
-            <p className="mt-2 text-[13px] text-muted">Test these {items.length} items in the UAT environment, then approve the release or ask for changes. Your approval is needed before it can go live, together with the project manager&apos;s.</p>{r.notes && <p className="mt-2 rounded-md bg-callout px-3 py-2 text-[13px]"><span className="font-medium">Release notes: </span>{r.notes}</p>}
-            <ul className="mt-3 grid gap-1 sm:grid-cols-2">
-              {items.slice(0, 8).map((i) => <li key={i.id} className="flex items-center gap-2 truncate text-[13px]"><Check size={13} className="shrink-0 text-tone-green" /><span className="text-muted">{i.code}</span> {i.title}</li>)}
-              {items.length > 8 && <li className="text-[13px] text-muted">+{items.length - 8} more</li>}
-            </ul>
+            <p className="mt-2 text-[13px] text-muted">Test the release in the UAT environment, then approve it or ask for changes. Your approval is needed before it can go live, together with the project manager&apos;s.</p>
+            <ReleaseDetails r={r} items={items} />
             {signed ? (
               <p className="mt-4 flex items-center gap-2 rounded-md bg-tone-green-bg px-3 py-2 text-[13px] text-tone-green"><CheckCircle2 size={14} /> {signed.note}</p>
             ) : (
@@ -479,62 +513,236 @@ function Pill({ ok, label }: { ok: boolean; label: string }) {
   return <span className={cx("hidden items-center gap-1 rounded-full px-2 py-0.5 text-xs sm:flex", ok ? "bg-tone-green-bg text-tone-green" : "bg-tone-gray-bg text-muted")}>{ok && <Check size={11} />}{label}</span>;
 }
 
-function Reports({ reports }: { reports: SentReport[] }) {
-  const [open, setOpen] = useState<string | null>(reports[0]?.id ?? null);
+/** Which of the client's projects a report is about. */
+function reportProject(r: SentReport): string | null {
+  if (r.frozen) return r.frozen.projects.length === 1 ? r.frozen.projects[0].id : null;
+  return r.scope.kind === "project" ? r.scope.id : null;
+}
+
+function Reports({ reports, projectIds, onOpen }: { reports: SentReport[]; projectIds: string[]; onOpen?: (pid: string) => void }) {
+  const { fullState: state } = useStore();
+  const [view, setView] = useState<SentReport | null>(null);
   if (!reports.length) return <Empty icon={<FileText size={22} />} title="No reports yet" body="Status reports your project team sends you will be kept here." />;
+  const groups = [...projectIds.map((pid) => ({ pid, list: reports.filter((r) => reportProject(r) === pid) })), { pid: null as string | null, list: reports.filter((r) => !reportProject(r)) }].filter((g) => g.list.length);
   return (
-    <ul className="flex flex-col gap-2">
-      {reports.map((r) => (
-        <li key={r.id} className="rounded-xl border border-line">
-          <button type="button" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)} className="flex w-full flex-wrap items-center gap-3 px-4 py-3 text-left">
-            <FileText size={16} className="text-muted" />
-            <span className="flex-1 text-sm font-medium">
-              {r.frozen ? `${r.templateName} · ${r.scopeLabel}` : r.narrative}
-              {r.version > 1 && <Tag className="ml-2">Corrected version</Tag>}
-            </span>
-            <span className="text-[13px] text-muted">{r.frozen ? r.period.label.split(" · ").pop() : ""} · sent {formatDate(r.sentAt.slice(0, 10))}</span>
-          </button>
-          {open === r.id && (
-            <div className="anim-fade border-t border-line px-4 py-5">
-              {r.message && <p className="mb-4 text-sm">{r.message}</p>}
-              <SentReportView r={r} drill={false} />
-            </div>
-          )}
-        </li>
-      ))}
-    </ul>
+    <div className="flex flex-col gap-6">
+      {groups.map((g) => {
+        const p = g.pid ? byId(state.projects, g.pid) : undefined;
+        return (
+          <section key={g.pid ?? "all"} className="flex flex-col gap-2" aria-label={p ? `${p.name} reports` : "Reports across your projects"}>
+            {groups.length > 1 || onOpen ? (
+              <h2 className="flex items-center gap-2 text-sm font-semibold">
+                {p ? <ProjectIcon letter={p.letter} tone={p.tone} size={18} /> : <FileText size={15} className="text-muted" />}
+                {p ? p.name : "Across your projects"} <span className="font-normal text-muted">{g.list.length}</span>
+                {p && onOpen && <button type="button" onClick={() => onOpen(p.id)} className="ml-auto text-[13px] font-normal text-link hover:underline">View project →</button>}
+              </h2>
+            ) : null}
+            <ul className="divide-y divide-line rounded-xl border border-line">
+              {g.list.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
+                  <FileText size={16} className="shrink-0 text-muted" />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium">{r.frozen ? r.templateName : r.narrative}{r.version > 1 && <Tag className="ml-2">Corrected version</Tag>}</div>
+                    <div className="text-[13px] text-muted">{[p?.name ?? r.scopeLabel, r.frozen ? r.period.label.split(" · ").pop() : "", `sent ${formatDate(r.sentAt.slice(0, 10))}`].filter(Boolean).join(" · ")}</div>
+                  </div>
+                  <Button size="sm" onClick={() => setView(r)}>View report</Button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+      <Drawer open={!!view} onClose={() => setView(null)} width={760} title={view && <div><div className="font-semibold">{view.frozen ? `${view.templateName} · ${view.scopeLabel}` : view.narrative}</div><div className="text-[13px] text-muted">{view.frozen ? `${view.period.label} · ` : ""}sent {formatDate(view.sentAt.slice(0, 10))}</div></div>} label="Report">
+        {view && (
+          <div className="px-5 py-5">
+            {view.message && <p className="mb-4 rounded-md bg-callout px-3 py-2 text-sm">{view.message}</p>}
+            <SentReportView r={view} drill={false} />
+          </div>
+        )}
+      </Drawer>
+    </div>
   );
 }
 
-function Requests({ client, projectIds, viewerName, preview }: { client: Client; projectIds: string[]; viewerName: string; preview: boolean }) {
-  const { fullState: state, actions } = useStore();
+function ReleaseDetails({ r, items }: { r: Release; items: BacklogItem[] }) {
+  const { fullState: state } = useStore();
+  const p = byId(state.projects, r.projectId)!;
+  const env = p.environments.find((e) => e.id === p.uatEnvId);
+  const uatUrl = r.uatUrl || env?.url;
+  const qa = r.evidence["test-report"];
+  const qaSign = r.signoffs.filter((x) => x.to === "UAT" && x.outcome === "Approved").pop();
+  const features = items.filter((i) => i.type !== "Bug");
+  const fixes = items.filter((i) => i.type === "Bug");
+  return (
+    <div className="mt-4 flex flex-col gap-4 rounded-lg border border-line bg-side/40 p-4">
+      <dl className="grid grid-cols-2 gap-3 text-[13px] sm:grid-cols-4">
+        <div><dt className="text-xs text-muted">Version</dt><dd className="font-medium">v{r.version}</dd></div>
+        <div><dt className="text-xs text-muted">Environment</dt><dd className="font-medium">{env?.name ?? (r.uatUrl ? "UAT" : "Not set")}</dd></div>
+        <div><dt className="text-xs text-muted">Items</dt><dd className="font-medium">{features.length} new{fixes.length ? ` · ${fixes.length} fixes` : ""}</dd></div>
+        <div><dt className="text-xs text-muted">Go-live target</dt><dd className="font-medium">{formatDate(r.targetDate)}</dd></div>
+      </dl>
+      {uatUrl ? (
+        <a href={uatUrl} target="_blank" rel="noreferrer" className="press flex items-center gap-2 self-start rounded-md bg-text px-3 py-1.5 text-[13px] font-medium text-bg hover:opacity-90"><ExternalLink size={13} /> Open UAT environment</a>
+      ) : (
+        <p className="text-[13px] text-muted">The UAT link hasn&apos;t been shared yet. Your project team will add it.</p>
+      )}
+      <div>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Release notes</h3>
+        <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed">{r.notes.trim() || <span className="text-muted">Not written yet.</span>}</p>
+      </div>
+      <div>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">What&apos;s included</h3>
+        <ul className="mt-1.5 grid gap-1 sm:grid-cols-2">
+          {items.map((i) => <li key={i.id} className="flex items-center gap-2 truncate text-[13px]"><Check size={13} className="shrink-0 text-tone-green" /><span className="text-muted">{i.code}</span> {i.title}{i.type === "Bug" && <Tag className="ml-1">Fix</Tag>}</li>)}
+          {items.length === 0 && <li className="text-[13px] text-muted">No items listed.</li>}
+        </ul>
+      </div>
+      <div>
+        <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted"><FlaskConical size={13} /> Quality assurance</h3>
+        {qa || qaSign ? (
+          <div className="mt-1.5 flex flex-col gap-1.5 text-[13px]">
+            {qa && <div className="flex flex-wrap items-center gap-2"><CheckCircle2 size={14} className="text-tone-green" /><span>{qa.note || "System test report"}</span>{qa.url && <a href={qa.url} target="_blank" rel="noreferrer" className="text-link hover:underline">QA report <ExternalLink size={11} className="inline" /></a>}</div>}
+            {qaSign && <div className="flex items-center gap-2 text-muted"><Check size={14} className="text-tone-green" /> Passed testing on {formatDate(qaSign.at.slice(0, 10))}{qaSign.note ? `: ${qaSign.note}` : ""}</div>}
+          </div>
+        ) : (
+          <p className="mt-1 text-[13px] text-muted">No QA results shared yet.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ProjectDetail({ pid, reports, share, onGo, viewerName, viewerId, preview }: { pid: string; reports: SentReport[]; share: PortalShare; onGo: (s: Section) => void; viewerName: string; viewerId: string | null; preview: boolean }) {
+  const { fullState: state } = useStore();
+  const p = byId(state.projects, pid)!;
+  const client = byId(state.clients, p.clientId)!;
+  const mine = reports.filter((r) => reportProject(r) === pid);
+  const uat = state.releases.filter((r) => r.projectId === pid && r.phase === "UAT" && !r.evidence["uat-signoff"]);
+  return (
+    <div className="flex flex-col gap-8">
+      {share.uat && uat.length > 0 && (
+        <button type="button" onClick={() => onGo("approvals")} className="press flex items-center gap-3 rounded-lg border border-line p-4 text-left hover:bg-hover"><CheckCircle2 size={18} className="text-tone-orange" /><span className="flex-1"><span className="block text-sm font-medium">{uat.map((r) => `v${r.version} ${r.name}`).join(", ")} waiting for your approval</span><span className="block text-xs text-muted">Review the release details and test it</span></span><ChevronRight size={16} className="text-muted" /></button>
+      )}
+      {share.progress && <ProjectCard pid={pid} onGo={onGo} />}
+      {share.reports && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-base font-semibold">Reports</h2>
+          {mine.length ? <Reports reports={mine} projectIds={[pid]} /> : <p className="text-[13px] text-muted">No reports for this project yet.</p>}
+        </section>
+      )}
+      {share.requests && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-base font-semibold">Requests</h2>
+          <RequestList projectIds={[pid]} viewerName={viewerName} viewerId={viewerId} preview={preview} client={client} />
+        </section>
+      )}
+    </div>
+  );
+}
+
+function Requests({ client, projectIds, viewerName, viewerId, preview, onOpen }: { client: Client; projectIds: string[]; viewerName: string; viewerId: string | null; preview: boolean; onOpen: (pid: string) => void }) {
+  const { actions } = useStore();
   const [pid, setPid] = useState(projectIds[0] ?? "");
   const [title, setTitle] = useState("");
   const [desc, setDesc] = useState("");
-  const mine = state.items.filter((i) => projectIds.includes(i.projectId) && i.source === "Client request").sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const { fullState: state } = useStore();
   return (
-    <div className="grid gap-6 md:grid-cols-[1fr_1fr]">
-      <form className="flex flex-col gap-4 rounded-xl border border-line p-5" onSubmit={(e) => { e.preventDefault(); if (!title.trim() || preview) return; actions.clientRequest(pid, title.trim(), desc.trim(), viewerName || client.name); setTitle(""); setDesc(""); }}>
+    <div className="grid gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      <form className="flex flex-col gap-4 self-start rounded-xl border border-line p-5" onSubmit={(e) => { e.preventDefault(); if (!title.trim() || preview) return; actions.clientRequest(pid, title.trim(), desc.trim(), viewerName); setTitle(""); setDesc(""); }}>
         <h2 className="flex items-center gap-2 font-semibold"><MessageSquarePlus size={16} /> Raise a request</h2>
         <Field label="Project">{(id) => <select id={id} value={pid} onChange={(e) => setPid(e.target.value)} className="h-9 rounded-md border border-line bg-bg px-2.5 text-sm">{projectIds.map((p) => <option key={p} value={p}>{byId(state.projects, p)?.name}</option>)}</select>}</Field>
         <Field label="What do you need?">{(id) => <Input id={id} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="One line, e.g. Export usage to Excel" />}</Field>
         <Field label="Details" optional>{(id) => <Textarea id={id} value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Who needs it, and why" />}</Field>
-        <Button type="submit" variant="primary" disabled={!title.trim()} className="self-start">Send request</Button>
-        <p className="text-xs text-muted">It goes straight into the project backlog, marked as a client request. You&apos;ll see its progress here.</p>
+        <Button type="submit" variant="primary" disabled={!title.trim() || preview} className="self-start">Send request</Button>
+        <p className="text-xs text-muted">It goes straight to the project team. Open it any time to follow its progress and talk to the team.</p>
       </form>
       <div className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold">Your requests</h2>
-        {mine.length === 0 && <p className="text-[13px] text-muted">None yet.</p>}
-        <ul className="flex flex-col gap-1.5">
-          {mine.map((i) => (
-            <li key={i.id} className="flex items-center gap-2 rounded-md border border-line px-3 py-2 text-[13px]">
-              <span className="tabular-nums text-muted">{i.code}</span>
-              <span className="min-w-0 flex-1 truncate">{i.title}</span>
-              <StatusTag status={i.phase} />
-              {isValidated(i.reqValidation) && <Tag tone="green">Agreed</Tag>}
+        <RequestList projectIds={projectIds} viewerName={viewerName} viewerId={viewerId} preview={preview} client={client} onOpen={onOpen} />
+      </div>
+    </div>
+  );
+}
+
+function RequestList({ projectIds, viewerName, viewerId, preview, client, onOpen }: { projectIds: string[]; viewerName: string; viewerId: string | null; preview: boolean; client: Client; onOpen?: (pid: string) => void }) {
+  const { fullState: state } = useStore();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const mine = state.items.filter((i) => projectIds.includes(i.projectId) && i.source === "Client request").sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const it = openId ? byId(state.items, openId) : undefined;
+  if (!mine.length) return <p className="text-[13px] text-muted">No requests yet.</p>;
+  return (
+    <>
+      <ul className="flex flex-col gap-1.5">
+        {mine.map((i) => {
+          const msgs = i.comments.filter((c) => c.toClient).length;
+          return (
+            <li key={i.id}>
+              <button type="button" onClick={() => setOpenId(i.id)} className="press flex w-full items-center gap-2 rounded-md border border-line px-3 py-2.5 text-left text-[13px] hover:bg-hover">
+                <span className="tabular-nums text-muted">{i.code}</span>
+                <span className="min-w-0 flex-1 truncate font-medium">{i.title}</span>
+                {msgs > 0 && <span className="flex items-center gap-1 text-xs text-muted"><MessageSquare size={12} />{msgs}</span>}
+                <StatusTag status={i.phase} />
+                <ChevronRight size={14} className="text-faint" />
+              </button>
             </li>
-          ))}
-        </ul>
+          );
+        })}
+      </ul>
+      <Drawer open={!!it} onClose={() => setOpenId(null)} title={it && <div><div className="text-xs text-muted">{it.code} · {byId(state.projects, it.projectId)?.name}</div><div className="font-semibold">{it.title}</div></div>} label="Request">
+        {it && <RequestDetail it={it} viewerName={viewerName} viewerId={viewerId} preview={preview} client={client} onOpen={onOpen ? (pid) => { setOpenId(null); onOpen(pid); } : undefined} />}
+      </Drawer>
+    </>
+  );
+}
+
+function RequestDetail({ it, viewerName, viewerId, preview, client, onOpen }: { it: BacklogItem; viewerName: string; viewerId: string | null; preview: boolean; client: Client; onOpen?: (pid: string) => void }) {
+  const { fullState: state, actions } = useStore();
+  const [msg, setMsg] = useState("");
+  const p = byId(state.projects, it.projectId)!;
+  const rel = byId(state.releases, it.releaseId);
+  const thread = it.comments.filter((c) => c.toClient);
+  const steps = ["Received", "Being defined", "In development", "Ready to test", "Delivered"];
+  const step = isItemDone(state, it) ? 4 : it.phase === "Ready for UAT" ? 3 : ["Development", "Testing"].includes(it.phase) ? 2 : it.phase === "Requirements" && !it.description ? 0 : 1;
+  return (
+    <div className="flex flex-col gap-6 px-5 py-5">
+      <dl className="grid grid-cols-2 gap-3 text-[13px]">
+        <div><dt className="text-xs text-muted">Status</dt><dd className="mt-0.5"><StatusTag status={it.phase} /></dd></div>
+        <div><dt className="text-xs text-muted">Submitted</dt><dd className="mt-0.5 font-medium">{formatDate(it.createdAt.slice(0, 10))}</dd></div>
+        <div><dt className="text-xs text-muted">Project</dt><dd className="mt-0.5 font-medium">{onOpen ? <button type="button" onClick={() => onOpen(p.id)} className="text-link hover:underline">{p.name} →</button> : p.name}</dd></div>
+        <div><dt className="text-xs text-muted">Planned for</dt><dd className="mt-0.5 font-medium">{rel && (rel.published || rel.phase === "UAT") ? `v${rel.version} ${rel.name}` : "Not scheduled yet"}</dd></div>
+      </dl>
+      <ol className="flex flex-col gap-0" aria-label="Progress">
+        {steps.map((l, k) => (
+          <li key={l} className="flex items-center gap-2.5 py-1 text-[13px]">
+            <span className={cx("flex size-4 items-center justify-center rounded-full", k < step ? "bg-fill-green text-white" : k === step ? "bg-accent" : "border border-line")}>{k < step && <Check size={10} />}</span>
+            <span className={k === step ? "font-medium" : k < step ? "" : "text-muted"}>{l}</span>
+          </li>
+        ))}
+      </ol>
+      <div>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Description</h3>
+        <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed">{it.description || <span className="text-muted">No details were added.</span>}</p>
+      </div>
+      <div className="flex flex-col gap-3">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Conversation</h3>
+        {thread.length === 0 && <p className="text-[13px] text-muted">No messages yet. Add more detail or ask a question below.</p>}
+        {thread.map((c) => {
+          const u = byId(state.users, c.userId);
+          const fromClient = u?.role === "Client";
+          return (
+            <div key={c.id} className="flex gap-2.5 text-sm">
+              <Avatar name={u?.name ?? "?"} tone={u?.tone} size={24} />
+              <div className="min-w-0 flex-1">
+                <div className="text-xs text-muted"><span className="font-medium text-text">{u?.name ?? "Project team"}</span>{!fromClient && ` · ${state.workspace.name}`} · {formatDateTime(c.at)}</div>
+                <div className="mt-0.5 whitespace-pre-wrap">{c.text}</div>
+              </div>
+            </div>
+          );
+        })}
+        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (!msg.trim() || preview || !viewerId) return; actions.clientMessage(it.id, msg.trim(), viewerId, viewerName); setMsg(""); }}>
+          <Input value={msg} onChange={(e) => setMsg(e.target.value)} placeholder={`Message the ${client.name ? "project team" : "team"}`} aria-label="Message the project team" />
+          <Button type="submit" variant="primary" disabled={!msg.trim() || preview}><Send size={13} /> Send</Button>
+        </form>
       </div>
     </div>
   );

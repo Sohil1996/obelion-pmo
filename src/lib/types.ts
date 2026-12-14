@@ -181,6 +181,8 @@ export interface Project {
   tags?: string[];
   /** Project assignments: user id → role on this project. Company Admins don't need one. */
   members: Record<string, ProjectRole>;
+  /** The environment clients test releases in (UAT). */
+  uatEnvId?: string;
 }
 
 export interface Comment {
@@ -188,6 +190,8 @@ export interface Comment {
   userId: string;
   at: string;
   text: string;
+  /** Part of the conversation with the client (shown in the client portal). Otherwise internal. */
+  toClient?: boolean;
 }
 
 export interface BacklogItem {
@@ -267,6 +271,8 @@ export interface Release {
   phaseHistory?: { phase: ReleasePhase; enteredAt: string; sendBacks: string[] }[];
   /** Shown to the client in the portal. */
   published?: boolean;
+  /** Overrides the project's UAT environment for this release. */
+  uatUrl?: string;
 }
 
 export interface Kpi {

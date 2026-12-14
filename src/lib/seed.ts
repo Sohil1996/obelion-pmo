@@ -6,7 +6,7 @@ import type { AppState, BacklogItem, ItemPhase, ItemStatus, ItemType, Priority, 
  * Demo workspace. Everything on screen is computed from this.
  * Bump SEED_VERSION when you change it so browsers drop their saved copy.
  */
-export const SEED_VERSION = 17;
+export const SEED_VERSION = 18;
 
 const roles = (r: Partial<Record<RaciRole, string | null>>): Record<RaciRole, string | null> => ({
   "Product Manager": null,
@@ -153,6 +153,14 @@ function createBase(): AppState {
   Object.assign(byTitle("Approval workflow for large VMs"), { description: "Requests above 16 vCPU go to the faculty IT head." });
   Object.assign(byTitle("Partner API keys"), { description: "Partners create and rotate their own API keys.", acceptance: ["Keys can be revoked instantly"], source: "Client request", reqValidation: { client: { by: "Jane Smith", at: "2026-12-02" } } });
 
+  Object.assign(byTitle("Quota management per faculty"), {
+    description: "Each faculty gets a vCPU and storage quota, and requests above it need the faculty IT head's approval.",
+    comments: [
+      { id: "c-q1", userId: "u-jane", at: "2026-09-01T10:12:00Z", text: "Faculties keep running out of storage mid-semester. Can quotas reset each term?", toClient: true },
+      { id: "c-q2", userId: "u-fatima", at: "2026-09-02T08:40:00Z", text: "Thanks Jane. Yes, we'll add a per-term reset. It's planned for v1.0 and in development now.", toClient: true },
+      { id: "c-q3", userId: "u-kareem", at: "2026-09-02T09:05:00Z", text: "Needs a scheduler job; 2 days." },
+    ],
+  });
   const scope100 = items.filter((i) => i.releaseId === "r-pnu-100" && i.title !== "Quota management per faculty").map((i) => i.id);
   const scopeCg = items.filter((i) => i.releaseId === "r-cg-090").map((i) => i.id);
 
@@ -214,7 +222,9 @@ function createBase(): AppState {
         environments: [
           { id: "e1", name: "Staging", url: "https://staging.pnu-cloud.example", status: "Healthy" },
           { id: "e2", name: "Production", url: "https://pnu-cloud.example", status: "Degraded" },
+          { id: "e4", name: "UAT", url: "https://uat.pnu-cloud.example", status: "Healthy" },
         ],
+        uatEnvId: "e4",
       },
       {
         id: cg, name: "CloudGate Platform", letter: "C", tone: "blue", clientId: "c-nitc", leadId: "u-fatima", status: "Active", createdAt: "2026-03-02", startVersion: "0.9.0",
@@ -225,6 +235,7 @@ function createBase(): AppState {
         github: gh("opex/cloudgate", "CG", true),
         resources: [{ id: "rs4", kind: "Brief", label: "CloudGate overview", url: "https://docs.example.com/cloudgate" }],
         environments: [{ id: "e3", name: "Staging", url: "https://staging.cloudgate.example", status: "Healthy" }],
+        uatEnvId: "e3",
       },
       {
         id: go, name: "GO Telecom Integration", letter: "G", tone: "orange", clientId: "c-go", leadId: "u-rana", status: "Active", createdAt: "2026-02-14", startVersion: "1.0.0",
@@ -274,9 +285,10 @@ function createBase(): AppState {
       { id: "r-pnu-110", projectId: pnu, version: "1.1.0", name: "Governance", phase: "Planning", targetDate: "2027-03-31", milestoneId: null, gate: null, evidence: {}, signoffs: [], notes: "", scope: null, measurement: null },
       {
         id: "r-cg-090", projectId: cg, version: "0.9.0", name: "Marketplace Beta", phase: "UAT", targetDate: "2026-12-20", milestoneId: "m4",
-        gate: { requestedAt: "2026-12-04", requestedBy: "u-lina" }, evidence: {},
+        gate: { requestedAt: "2026-12-04", requestedBy: "u-lina" },
+        evidence: { "test-report": { url: "https://docs.example.com/cloudgate/sit-report-0.9", note: "System test: 142 cases run, 142 passed, 0 open defects", by: "u-lina", at: "2026-11-28T11:40:00Z" } },
         signoffs: [{ id: "s4", from: "Testing", to: "UAT", role: "QA Lead", userId: "u-lina", at: "2026-11-28T12:00:00Z", outcome: "Approved", note: "SIT passed, 0 open defects." }],
-        notes: "", scope: { frozenAt: "2026-10-15", by: "u-fatima", itemIds: scopeCg }, measurement: null,
+        notes: "First public version of the marketplace. Government entities can browse the approved service catalogue, compare offers and onboard new vendors.", scope: { frozenAt: "2026-10-15", by: "u-fatima", itemIds: scopeCg }, measurement: null,
       },
       { id: "r-cg-100", projectId: cg, version: "1.0.0", name: "Billing", phase: "In Progress", targetDate: "2027-01-31", milestoneId: "m5", gate: null, evidence: {}, signoffs: [], notes: "", scope: null, measurement: null },
       { id: "r-go-100", projectId: go, version: "1.0.0", name: "Connector", phase: "In Progress", targetDate: "2026-06-30", milestoneId: "m6", gate: null, evidence: {}, signoffs: [], notes: "", scope: null, measurement: null },

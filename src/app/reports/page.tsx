@@ -80,16 +80,6 @@ function Reports() {
                 </Link>
               );
             })}
-            <Link href="/tasks" className="press group flex flex-col gap-3 rounded-lg border border-dashed border-line p-4 hover:bg-hover">
-              <span className="flex size-9 items-center justify-center rounded-md bg-hover text-muted">
-                <ListChecks size={18} />
-              </span>
-              <span className="flex flex-col gap-1">
-                <span className="font-semibold">My work</span>
-                <span className="text-[13px] text-muted">Your own items, tasks and approvals, always up to date.</span>
-              </span>
-              <span className="mt-auto text-xs text-faint">Just for you</span>
-            </Link>
           </div>
         ) : (
           <EmptyState icon={<FileText size={22} />} title="No reports for your role yet" body="Ask a workspace admin to give your role access." />

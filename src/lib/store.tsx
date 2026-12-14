@@ -445,10 +445,18 @@ function useAppStore() {
         );
         toast("Sent back to Development");
       },
-      addComment(id: string, text: string) {
+      addComment(id: string, text: string, toClient = false) {
         const it = byId(s().items, id);
         if (!it) return;
-        mutate((st) => ({ ...st, items: patch(st.items, id, { comments: [...it.comments, { id: uid("c"), userId: st.currentUserId, at: new Date().toISOString(), text }] }) }));
+        mutate((st) => ({ ...st, items: patch(st.items, id, { comments: [...it.comments, { id: uid("c"), userId: st.currentUserId, at: new Date().toISOString(), text, ...(toClient ? { toClient: true } : {}) }] }) }), toClient ? { text: `replied to the client on “${it.title}”`, projectId: it.projectId } : undefined);
+        if (toClient) toast("Reply sent to the client", { tone: "success" });
+      },
+      /** A client's message on their own request, from the portal. */
+      clientMessage(id: string, text: string, userId: string, name: string) {
+        const it = byId(s().items, id);
+        if (!it) return;
+        mutate((st) => ({ ...st, items: patch(st.items, id, { comments: [...it.comments, { id: uid("c"), userId, at: new Date().toISOString(), text, toClient: true }] }) }), { text: `wrote on request “${it.title}” in the client portal`, projectId: it.projectId, actorId: `client:${name}` });
+        toast("Message sent to the project team", { tone: "success" });
       },
       deleteItem(id: string) {
         const it = byId(s().items, id);

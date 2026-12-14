@@ -76,6 +76,8 @@ function ReleaseDetail({ release: r, project, openItem }: { release: Release; pr
   const [backNote, setBackNote] = useState<string | null>(null);
   const [approveNote, setApproveNote] = useState("");
   const [notes, setNotes] = useState(r.notes);
+  const [uatUrl, setUatUrl] = useState(r.uatUrl ?? "");
+  const projectUat = project.environments.find((e) => e.id === project.uatEnvId);
   const [m, setM] = useState(r.measurement ?? { metric: "", value: "", source: "", lesson: "" });
   useEffect(() => {
     setNotes(r.notes);
@@ -301,6 +303,11 @@ function ReleaseDetail({ release: r, project, openItem }: { release: Release; pr
         >
           Release notes
         </SectionTitle>
+        {idx <= releaseIdx("UAT") && (
+          <Field label="Client UAT link" optional hint={projectUat ? `Leave empty to use the project's ${projectUat.name} environment (${projectUat.url}).` : "Where the client tests this release. Set a default for the project in Setup › Environments."}>
+            {(id) => <Input id={id} type="url" value={uatUrl} onChange={(e) => setUatUrl(e.target.value)} onBlur={() => uatUrl.trim() !== (r.uatUrl ?? "") && actions.updateRelease(r.id, { uatUrl: uatUrl.trim() || undefined })} placeholder={projectUat?.url ?? "https://"} className="max-w-md" />}
+          </Field>
+        )}
         <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== r.notes && actions.updateRelease(r.id, { notes })} placeholder="What's in this release, for the people who'll use it" className="quiet-field -mx-2.5 min-h-[110px] resize-none [field-sizing:content]" />
       </section>
 

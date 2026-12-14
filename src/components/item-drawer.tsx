@@ -10,12 +10,14 @@ import { ITEM_PHASES, ITEM_TYPES, PRIORITIES, type BacklogItem, type ItemPhase, 
 import { Avatar, Button, Drawer, Hint, IconButton, InlineSelect, Input, PriorityIcon, SavedTick, StatusTag, Switch, Tag, Textarea, TypeIcon, cx } from "./ui";
 
 export function ItemDrawer({ itemId, onClose }: { itemId: string | null; onClose: () => void }) {
-  const { state, actions } = useStore();
+  const { state, fullState, actions } = useStore();
+  const fullStateUsers = fullState.users;
   const it = byId(state.items, itemId);
   const [title, setTitle] = useState("");
   const [desc, setDesc] = useState("");
   const [newAc, setNewAc] = useState("");
   const [comment, setComment] = useState("");
+  const [toClient, setToClient] = useState(false);
   const [sendBack, setSendBack] = useState<string | null>(null);
 
   useEffect(() => {
@@ -250,21 +252,31 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string | null; onClose
 
         <section className="flex flex-col gap-3">
           <h3 className="text-[13px] font-semibold">Comments <span className="font-normal text-muted">{it.comments.length}</span></h3>
+          {it.source === "Client request" && <p className="-mt-1 text-xs text-muted">Messages marked “Client” are shared with the client in their portal. Everything else stays internal.</p>}
           {it.comments.map((c) => {
-            const u = byId(state.users, c.userId);
+            const u = byId(fullStateUsers, c.userId);
             return (
               <div key={c.id} className="anim-enter flex gap-2.5 text-sm">
                 <Avatar name={u?.name ?? "?"} tone={u?.tone} size={24} />
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs text-muted"><span className="font-medium text-text">{u?.name}</span> · {formatDateTime(c.at)}</div>
+                  <div className="text-xs text-muted"><span className="font-medium text-text">{u?.name}</span> · {formatDateTime(c.at)}{c.toClient && <Tag tone="orange" className="ml-1.5">Client</Tag>}</div>
                   <div className="mt-0.5 whitespace-pre-wrap">{c.text}</div>
                 </div>
               </div>
             );
           })}
-          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (comment.trim()) { actions.addComment(it.id, comment.trim()); setComment(""); } }}>
-            <Input value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Write a comment" aria-label="Comment" />
-            <Button type="submit" disabled={!comment.trim()}>Post</Button>
+          <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); if (comment.trim()) { actions.addComment(it.id, comment.trim(), it.source === "Client request" && toClient); setComment(""); } }}>
+            <div className="flex gap-2">
+              <Input value={comment} onChange={(e) => setComment(e.target.value)} placeholder={toClient && it.source === "Client request" ? "Write a reply to the client" : "Write a comment"} aria-label="Comment" />
+              <Button type="submit" disabled={!comment.trim()}>{toClient && it.source === "Client request" ? "Send to client" : "Post"}</Button>
+            </div>
+            {it.source === "Client request" && (
+              <div className="flex gap-1 text-[13px]" role="radiogroup" aria-label="Who sees this">
+                {([[false, "Internal note"], [true, "Reply to client"]] as const).map(([v, l]) => (
+                  <button key={l} type="button" role="radio" aria-checked={toClient === v} onClick={() => setToClient(v)} className={cx("rounded-full border px-2.5 py-0.5", toClient === v ? "border-text font-medium" : "border-line text-muted hover:bg-hover")}>{l}</button>
+                ))}
+              </div>
+            )}
           </form>
         </section>
 

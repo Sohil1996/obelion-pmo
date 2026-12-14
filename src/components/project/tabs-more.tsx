@@ -443,6 +443,16 @@ export function SetupTab({ project }: { project: Project }) {
           <Field label="URL">{(id) => <Input id={id} type="url" value={env.url} onChange={(e) => setEnv({ ...env, url: e.target.value })} placeholder="https://" className="w-72" />}</Field>
           <Button type="submit" disabled={!env.name.trim()}><Plus size={14} /> Add</Button>
         </form>
+        {project.environments.length > 0 && (
+          <Field label="Client tests releases in" hint="Shown to the client as “Open UAT environment” when a release is waiting for their approval. A release can use its own link instead.">
+            {(id) => (
+              <Select id={id} value={project.uatEnvId ?? ""} onChange={(e) => actions.updateProject(project.id, { uatEnvId: e.target.value || undefined }, true)} className="w-72">
+                <option value="">Not set</option>
+                {project.environments.map((e) => <option key={e.id} value={e.id}>{e.name} · {e.url}</option>)}
+              </Select>
+            )}
+          </Field>
+        )}
       </section>
     </div>
   );
