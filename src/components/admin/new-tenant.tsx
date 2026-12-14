@@ -13,7 +13,7 @@ export function NewTenantDrawer({ open, onClose }: { open: boolean; onClose: () 
   const { toast } = useStore();
   const router = useRouter();
   const plansOpen = state.plans.filter((p) => !p.archived);
-  const blank = { name: "", slug: "", slugEdited: false, ownerName: "", ownerEmail: "", planId: state.settings.defaultPlanId, trial: true, cycle: "Yearly" as "Monthly" | "Yearly", billingRef: "" };
+  const blank = { name: "", slug: "", slugEdited: false, ownerName: "", ownerEmail: "", ownerPassword: "", planId: state.settings.defaultPlanId, trial: true, cycle: "Yearly" as "Monthly" | "Yearly", billingRef: "" };
   const [f, setF] = useState(blank);
   const [tried, setTried] = useState(false);
   useEffect(() => {
@@ -29,7 +29,8 @@ export function NewTenantDrawer({ open, onClose }: { open: boolean; onClose: () 
   const errs = {
     name: !f.name.trim() ? "Enter the company name" : null,
     slug: !slug ? "Choose a subdomain" : !/^[a-z0-9-]{3,24}$/.test(slug) ? "3–24 characters: lowercase letters, numbers and dashes" : taken ? "That subdomain is taken" : null,
-    ownerName: !f.ownerName.trim() ? "Enter the owner's name" : null,
+    ownerName: !f.ownerName.trim() ? "Enter the Company Admin's name" : null,
+    ownerPassword: f.ownerPassword.length < 8 ? "At least 8 characters" : null,
     ownerEmail: !/^\S+@\S+\.\S+$/.test(f.ownerEmail.trim()) ? "Enter a valid email" : state.users.some((u) => u.email.toLowerCase() === f.ownerEmail.trim().toLowerCase()) ? "This email already belongs to a member of another tenant" : null,
   };
   const plan = state.plans.find((p) => p.id === f.planId)!;
@@ -38,7 +39,7 @@ export function NewTenantDrawer({ open, onClose }: { open: boolean; onClose: () 
     setTried(true);
     if (Object.values(errs).some(Boolean)) return;
     const id = actions.createTenant({ name: f.name.trim(), slug, ownerName: f.ownerName.trim(), ownerEmail: f.ownerEmail.trim(), planId: f.planId, trial: f.trial, cycle: f.cycle, billingRef: f.billingRef.trim() });
-    toast(`${f.name.trim()} created · invite sent to ${f.ownerEmail.trim()}`, { tone: "success" });
+    toast(`${f.name.trim()} created · ${f.ownerName.trim()} can sign in now`, { tone: "success" });
     onClose();
     router.push(`/admin/tenants/${id}`);
   };
@@ -51,7 +52,7 @@ export function NewTenantDrawer({ open, onClose }: { open: boolean; onClose: () 
       title="New tenant"
       footer={
         <div className="flex w-full items-center gap-2">
-          <span className="flex flex-1 items-center gap-1.5 text-xs text-muted"><Mail size={13} /> The owner gets an invite to set their own password.</span>
+          <span className="flex flex-1 items-center gap-1.5 text-xs text-muted"><Mail size={13} /> The Company Admin signs in with this email and password.</span>
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" onClick={create}>Create tenant</Button>
         </div>
@@ -71,8 +72,9 @@ export function NewTenantDrawer({ open, onClose }: { open: boolean; onClose: () 
           )}
         </Field>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Owner name">{(id) => <><Input id={id} value={f.ownerName} onChange={(e) => setF({ ...f, ownerName: e.target.value })} /><FieldError>{err("ownerName")}</FieldError></>}</Field>
-          <Field label="Owner email">{(id) => <><Input id={id} type="email" value={f.ownerEmail} onChange={(e) => setF({ ...f, ownerEmail: e.target.value })} placeholder="name@company.com" /><FieldError>{err("ownerEmail")}</FieldError></>}</Field>
+          <Field label="Company Admin name">{(id) => <><Input id={id} value={f.ownerName} onChange={(e) => setF({ ...f, ownerName: e.target.value })} /><FieldError>{err("ownerName")}</FieldError></>}</Field>
+          <Field label="Company Admin email">{(id) => <><Input id={id} type="email" value={f.ownerEmail} onChange={(e) => setF({ ...f, ownerEmail: e.target.value })} placeholder="name@company.com" /><FieldError>{err("ownerEmail")}</FieldError></>}</Field>
+          <Field label="Password">{(id) => <><Input id={id} type="text" autoComplete="new-password" value={f.ownerPassword} onChange={(e) => setF({ ...f, ownerPassword: e.target.value })} /><FieldError>{err("ownerPassword")}</FieldError></>}</Field>
         </div>
 
         <div className="h-px bg-line" />

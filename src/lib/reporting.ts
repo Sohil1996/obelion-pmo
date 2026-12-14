@@ -159,7 +159,7 @@ export function portfolioProjects(pf: Portfolio, projects: Project[]): Project[]
 }
 export function canSeePortfolio(pf: Portfolio, userId: string, role: string): boolean {
   if (pf.visibility === "everyone") return true;
-  if (role === "Owner" || role === "Admin" || pf.ownerId === userId) return true;
+  if (role === "Company Admin" || pf.ownerId === userId) return true;
   return pf.visibility === "people" && pf.viewerIds.includes(userId);
 }
 
@@ -399,17 +399,17 @@ export function hiddenFor(settings: ReportSettings, a: Audience): Set<DataCatego
 
 /* ── Permissions ─────────────────────────────── */
 
-export const ALL_ROLES = ["Owner", "Admin", "Account manager", "Project manager", "Member"];
+export const ALL_ROLES = ["Company Admin", "Project Manager", "Team Member", "Observer"];
 const DEFAULT_ACCESS: Record<Audience, string[]> = {
-  Executive: ["Owner", "Admin", "Account manager"],
-  PMO: ["Owner", "Admin", "Account manager", "Project manager"],
+  Executive: ["Company Admin", "Project Manager"],
+  PMO: ["Company Admin", "Project Manager"],
   Team: ALL_ROLES,
-  Client: ["Owner", "Admin", "Account manager", "Project manager"],
+  Client: ["Company Admin", "Project Manager"],
 };
 /** Roles that can get a report. The owner always can. */
 export function rolesFor(settings: ReportSettings, t: ReportTemplate): string[] {
   const a = settings.access?.[t.id] ?? (t.replaces ? settings.access?.[t.replaces] : undefined) ?? DEFAULT_ACCESS[t.audiences[0] ?? "PMO"];
-  return ["Owner", ...a.filter((r) => r !== "Owner")];
+  return ["Company Admin", ...a.filter((r) => r !== "Company Admin")];
 }
 export const isOff = (settings: ReportSettings, t: ReportTemplate) => !!settings.off?.includes(t.id) || (!!t.replaces && !!settings.off?.includes(t.replaces));
 

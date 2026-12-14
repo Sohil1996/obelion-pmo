@@ -40,7 +40,7 @@ export function SupportBanner() {
       <LifeBuoy size={14} className="shrink-0" />
       <span className="font-semibold">Support access</span>
       <span className="min-w-0 flex-1 truncate">
-        {t?.name} · signed in as the owner · {admin.me.name} · ends in {left} min · “{s.reason}”
+        {t?.name} · signed in as the Company Admin · {admin.me.name} · ends in {left} min · “{s.reason}”
       </span>
       <button type="button" onClick={() => exit(false)} className="rounded bg-white/20 px-2.5 py-0.5 font-medium hover:bg-white/30">
         Exit to admin

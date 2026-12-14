@@ -7,6 +7,7 @@ import {
   SEVERITIES,
   PROBABILITIES,
   type AppState,
+  type ProjectRole,
   type BacklogItem,
   type Kpi,
   type Milestone,
@@ -141,7 +142,9 @@ export function gateChecks(s: AppState, r: Release): GateCheck[] {
       const d = scopeDiff(s, r);
       return [
         { id: "scope", label: "Delivered scope matches what was agreed", kind: "auto", passed: !!r.scope && d.added.length === 0 && d.removed.length === 0, detail: !r.scope ? "Scope never frozen" : d.added.length || d.removed.length ? `${d.added.length} added, ${d.removed.length} dropped since ${r.scope.frozenAt}` : "No changes since freeze" },
-        ev("uat-signoff", "Client UAT sign-off attached"),
+        clientApprovers(s, r.projectId).length
+          ? { id: "uat-signoff", label: "Client approved the release in the client portal", kind: "auto", passed: !!r.evidence["uat-signoff"], detail: r.evidence["uat-signoff"]?.note ?? `Waiting for ${clientApprovers(s, r.projectId).map((u) => u.name).join(" or ")}` }
+          : ev("uat-signoff", "Client UAT sign-off attached (no client user on this project)"),
       ];
     }
     case "Pre-Release":
@@ -332,17 +335,18 @@ export function needsYou(s: AppState, userId: string, today = todayISO()): Need[
     const checks = gateChecks(s, r);
     const failing = checks.filter((c) => !c.passed).length;
     const to = nextReleasePhase(r.phase);
+    const blocked = approvalBlock(s, r, userId);
     out.push({
       key: `gate-${r.id}`,
       kind: "Approval",
       title: `v${r.version} ${r.name}: ${r.phase} → ${to}`,
-      subtitle: failing ? `You approve as ${k.role} · ${failing} of ${checks.length} checks not met` : `You approve as ${k.role} · all checks met`,
+      subtitle: blocked ? `You hold the ${k.role} role but can't approve: ${blocked.charAt(0).toLowerCase()}${blocked.slice(1)}` : failing ? `You approve as ${k.role} · ${failing} of ${checks.length} checks not met` : `You approve as ${k.role} · all checks met`,
       projectId: r.projectId,
       since: `Waiting ${d} days`,
       sortDays: d + 10_000,
       href: `/projects/${r.projectId}?tab=releases&release=${r.id}`,
       releaseId: r.id,
-      ready: failing === 0,
+      ready: failing === 0 && !blocked,
     });
   }
   const mine = (i: BacklogItem) => i.ownerId === userId || byId(s.projects, i.projectId)?.leadId === userId;
@@ -413,5 +417,89 @@ export function decisionAudience(s: AppState, projectId: string | null): string[
   return [...new Set([proj.leadId, ...Object.values(proj.roles), ...owners].filter((x): x is string => !!x && x !== s.currentUserId && !!byId(s.users, x)))];
 }
 
-/** Owners and admins manage the workspace: settings, members, report access. */
-export const isWorkspaceAdmin = (role: string | undefined) => role === "Owner" || role === "Admin";
+/* ── Access control (v3.2): user × role × scope ── */
+
+/** Company Admins manage the workspace: users, settings, clients, report access. */
+export const isWorkspaceAdmin = (role: string | undefined) => role === "Company Admin";
+
+export type Access = "Company Admin" | ProjectRole;
+
+/** Someone's effective role on one project, or null when they have no access. Company membership alone grants nothing. */
+export function projectAccess(s: Pick<AppState, "users">, userId: string, p: Project): Access | null {
+  const u = s.users.find((x) => x.id === userId);
+  if (!u || !u.active) return null;
+  if (u.role === "Company Admin") return "Company Admin";
+  const m = p.members?.[userId];
+  if (u.role === "Client") return m === "Client" && p.clientId === u.clientId ? "Client" : null;
+  if (m) return m;
+  if (u.role === "Project Manager" && u.portfolioClientIds?.includes(p.clientId)) return "Project Manager";
+  return null;
+}
+/** Can run the project: plan, gates, membership, publication. */
+export const canManage = (a: Access | null) => a === "Company Admin" || a === "Project Manager";
+/** Can change project work (items, tasks, risks). Observers and clients can't. */
+export const canContribute = (a: Access | null) => canManage(a) || a === "Team Member";
+export const accessLabel = (a: Access | null) => (a === null ? "No access" : a);
+
+/** Projects someone can open inside the app (not the client portal). */
+export function staffProjectIds(s: Pick<AppState, "users" | "projects">, userId: string): Set<string> {
+  return new Set(s.projects.filter((p) => { const a = projectAccess(s, userId, p); return a !== null && a !== "Client"; }).map((p) => p.id));
+}
+/** Projects a client user can see in the portal. */
+export function clientProjectIds(s: Pick<AppState, "users" | "projects">, userId: string): Set<string> {
+  return new Set(s.projects.filter((p) => projectAccess(s, userId, p) === "Client").map((p) => p.id));
+}
+
+/**
+ * The slice of the workspace one person may see. Everything tied to a project they
+ * can't open is removed, so every page, search, export and report gets the same boundary.
+ */
+export function scopeState(s: AppState, userId: string): AppState {
+  const u = s.users.find((x) => x.id === userId);
+  if (!u || u.role === "Company Admin") return s;
+  const ids = staffProjectIds(s, userId);
+  const inScope = <T extends { projectId: string | null }>(x: T) => x.projectId === null || ids.has(x.projectId);
+  const clientIds = new Set(s.projects.filter((p) => ids.has(p.id)).map((p) => p.clientId));
+  (u.portfolioClientIds ?? []).forEach((c) => clientIds.add(c));
+  return {
+    ...s,
+    projects: s.projects.filter((p) => ids.has(p.id)),
+    clients: s.clients.filter((c) => clientIds.has(c.id)),
+    items: s.items.filter((x) => ids.has(x.projectId)),
+    releases: s.releases.filter((x) => ids.has(x.projectId)),
+    milestones: s.milestones.filter((x) => ids.has(x.projectId)),
+    kpis: s.kpis.filter((x) => ids.has(x.projectId)),
+    objectives: s.objectives.filter((x) => ids.has(x.projectId)),
+    personas: s.personas.filter((x) => ids.has(x.projectId)),
+    stakeholders: s.stakeholders.filter((x) => ids.has(x.projectId)),
+    raid: s.raid.filter((x) => ids.has(x.projectId)),
+    reports: s.reports.filter((x) => ids.has(x.projectId)),
+    decisions: s.decisions.filter(inScope),
+    tasks: s.tasks.filter((t) => !t.projectId || ids.has(t.projectId)),
+    activity: s.activity.filter(inScope),
+    sentReports: s.sentReports.filter((r) => (r.frozen ? r.frozen.projects.every((p) => ids.has(p.id)) : r.scope.kind !== "project" || ids.has(r.scope.id))),
+  };
+}
+
+/** Client users assigned to a project: they approve the release gate in the portal. */
+export function clientApprovers(s: Pick<AppState, "users" | "projects">, projectId: string) {
+  const p = s.projects.find((x) => x.id === projectId);
+  if (!p) return [];
+  return s.users.filter((u) => u.role === "Client" && u.active && projectAccess(s, u.id, p) === "Client");
+}
+
+/**
+ * Why someone can't approve a gate, or null when they can (readiness checks aside).
+ * Separation of duties: the person who asked for approval, or the Tech Lead who built
+ * the release, can't sign it off, whatever their role.
+ */
+export function approvalBlock(s: AppState, r: Release, userId: string): string | null {
+  const k = gateKeeper(s, r);
+  if (!k) return "This phase has no gate";
+  if (k.userId !== userId) return `Only the ${k.role} can approve this gate`;
+  const p = s.projects.find((x) => x.id === r.projectId);
+  if (!p || !canContribute(projectAccess(s, userId, p))) return "The approver must be a member of this project";
+  if (r.gate?.requestedBy === userId) return "You asked for this approval, so someone else has to give it (no self-approval)";
+  if (["Testing", "Pre-Release", "Released"].includes(r.phase) && p.roles["Tech Lead"] === userId) return `You're the Tech Lead who built this release, so you can't also approve it as ${k.role}`;
+  return null;
+}

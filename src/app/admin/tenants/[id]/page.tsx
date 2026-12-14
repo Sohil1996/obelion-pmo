@@ -43,7 +43,7 @@ function TenantPage() {
   }
   const members = admin.state.users.filter((u) => u.tenantId === t.id);
   const keys = admin.state.apiKeys.filter((k) => k.tenantId === t.id && !k.revokedAt);
-  const owner = members.find((m) => m.role === "Owner");
+  const owner = members.find((m) => m.role === "Company Admin" && m.status === "Active");
   const go = (v: Tab) => router.replace(`/admin/tenants/${t.id}${v === "overview" ? "" : `?tab=${v}`}`, { scroll: false });
 
   const statusCopy: Record<TenantStatus, { title: string; body: string; confirm: string; danger?: boolean }> = {
@@ -90,7 +90,7 @@ function TenantPage() {
               <TenantStatusTag status={t.status} />
               <PlanTag name={planOf(admin.state, t).name} />
               <span>{t.slug}.pmo.obelion.ai</span>
-              <span>Owner: {owner ? `${owner.name}` : "none"}</span>
+              <span>Company Admin: {owner ? `${owner.name}` : "none"}</span>
               <span>Since {formatDate(t.createdAt)}</span>
             </div>
           </div>
@@ -146,13 +146,13 @@ function TenantPage() {
       <ReasonModal
         open={support}
         title={`Open ${t.name} for support`}
-        body={<>You&apos;ll be signed in to the workspace as its owner{owner ? ` (${owner.name})` : ""} for {admin.state.settings.supportMinutes} minutes. The owner is notified and everything you do is logged. Demo: every workspace opens the sample data.</>}
+        body={<>You&apos;ll be signed in to the workspace as its Company Admin{owner ? ` (${owner.name})` : ""} for {admin.state.settings.supportMinutes} minutes. The owner is notified and everything you do is logged. Demo: every workspace opens the sample data.</>}
         confirm="Open workspace"
-        reasonHint="Shown to the owner and kept in the audit log, e.g. a ticket number"
+        reasonHint="Shown to the Company Admin and kept in the audit log, e.g. a ticket number"
         onClose={() => setSupport(false)}
         onConfirm={(reason) => {
           admin.actions.startSupport(t.id, reason);
-          ws.startSession("u-rana");
+          ws.startSession(owner && owner.tenantId === "t-opex" ? owner.id : "u-rana");
           setSupport(false);
           router.push("/");
         }}

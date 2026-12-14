@@ -32,7 +32,9 @@ function Loading() {
  * not signed in is sent to the login page.
  */
 function Gate({ children }: { children: ReactNode }) {
-  const { ready: storeReady, session } = useStore();
+  const { ready: storeReady, session, fullState } = useStore();
+  const sessionUser = fullState.users.find((u) => u.id === session);
+  const isClient = sessionUser?.role === "Client";
   const admin = useAdmin();
   const ready = storeReady && admin.ready;
   const pathname = usePathname();
@@ -42,22 +44,31 @@ function Gate({ children }: { children: ReactNode }) {
   const isAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
 
   useEffect(() => {
-    if (!ready || isPortal) return;
+    if (!ready) return;
+    if (isPortal) {
+      // Clients sign in on the same screen. Staff may open the portal only as a preview of a client.
+      const preview = new URLSearchParams(window.location.search).get("as");
+      if (!session) router.replace("/login?next=/portal");
+      else if (!isClient && !preview) router.replace("/");
+      return;
+    }
     if (isAdmin) {
       // The platform admin console needs a platform admin session.
       if (!admin.me) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
       return;
     }
     if (!session && !isPublic) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
-    if (session && isPublic) router.replace("/");
-  }, [ready, session, admin.me, isPublic, isPortal, isAdmin, pathname, router]);
+    if (session && isPublic) router.replace(isClient ? "/portal" : "/");
+    // Clients never see the internal app.
+    if (session && isClient && !isPublic) router.replace("/portal");
+  }, [ready, session, isClient, admin.me, isPublic, isPortal, isAdmin, pathname, router]);
 
   if (!ready) return <Loading />;
   if (isAdmin) return admin.me ? <AdminShell>{children}</AdminShell> : <Loading />;
   // The client portal has its own sign-in and no staff chrome.
   if (isPortal) return <>{children}</>;
   if (isPublic) return session ? <Loading /> : <>{children}</>;
-  if (!session) return <Loading />;
+  if (!session || isClient) return <Loading />;
   return <AppShell>{children}</AppShell>;
 }
 

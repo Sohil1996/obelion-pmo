@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { CircleGauge, Columns3, Gavel, LayoutList, List, ListTodo, Plus, Rocket, Settings2, ShieldAlert, Target, UsersRound, Waypoints, Map as MapIcon, Landmark } from "lucide-react";
+import { CircleGauge, Columns3, Eye, Gavel, LayoutList, List, ListTodo, Plus, Rocket, Settings2, ShieldAlert, Target, UsersRound, Waypoints, Map as MapIcon, Landmark } from "lucide-react";
 import { Page } from "@/components/shell";
 import { Avatar, Button, Chip, cx, EmptyState, Kbd, ProjectIcon, Segmented, Select, StatusTag, Tabs, Tag, type TabDef } from "@/components/ui";
 import { ItemDrawer } from "@/components/item-drawer";
@@ -16,7 +16,7 @@ import { ReleasesTab } from "@/components/project/releases";
 import { PeopleTab, RaidTab, RoadmapTab, SetupTab } from "@/components/project/tabs-more";
 import { useMe, useStore } from "@/lib/store";
 import { formatDate } from "@/lib/dates";
-import { byId, healthTone, nextRelease, projectStats, releaseDaysLate } from "@/lib/selectors";
+import { byId, canContribute, canManage, healthTone, nextRelease, projectAccess, projectStats, releaseDaysLate } from "@/lib/selectors";
 import { ITEM_PHASES, RACI_ROLES, type ItemPhase } from "@/lib/types";
 
 const TABS = ["overview", "plan", "work", "releases", "governance", "team"] as const;
@@ -35,8 +35,11 @@ function ProjectView() {
   const search = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const { state, actions } = useStore();
+  const { state, fullState, actions } = useStore();
   const project = byId(state.projects, id);
+  const access = project ? projectAccess(fullState, state.currentUserId, project) : null;
+  const readOnly = !canContribute(access);
+  const manager = canManage(access);
 
   const setQuery = useCallback(
     (patch: Record<string, string | null>) => {
@@ -129,13 +132,18 @@ function ProjectView() {
         </div>
       </header>
 
+      {readOnly && (
+        <p className="-mb-2 flex items-center gap-2 rounded-md bg-callout px-3 py-2 text-[13px]">
+          <Eye size={14} /> View only. You&apos;re an Observer on this project, so you can read everything here but not change it.
+        </p>
+      )}
       <Tabs<TabId> label="Project sections" value={tab} onChange={(t) => go(t)} tabs={tabs} className="-mb-3" />
 
       {sub[tab] && (
         <div className={cx("z-10 -mt-2 flex flex-wrap items-center gap-3", tab === "work" && "sticky top-12 -mx-1 bg-bg/90 px-1 py-2 backdrop-blur-md")}>
           <Segmented label="View" value={view} onChange={(v) => setQuery({ view: v === VIEWS[tab]![0] ? null : v, tab, status: null })} options={sub[tab]!} />
           <span className="flex-1" />
-          {tab === "work" && (
+          {tab === "work" && !readOnly && (
             <Button variant="primary" onClick={newItem} title="New item (N)">
               <Plus size={14} /> New item <Kbd>N</Kbd>
             </Button>
@@ -143,7 +151,8 @@ function ProjectView() {
         </div>
       )}
 
-      <div key={tab + view} className="anim-enter">
+      {/* Observers read; only the project's manager changes setup. The same rule is enforced again in the store. */}
+      <fieldset key={tab + view} disabled={readOnly || (tab === "team" && view === "setup" && !manager)} className="anim-enter m-0 min-w-0 border-0 p-0">
         {tab === "overview" && <OverviewTab project={project} go={go} />}
         {tab === "plan" && view === "strategy" && <StrategyTab project={project} openItem={openItem} />}
         {tab === "plan" && view === "roadmap" && <RoadmapTab project={project} />}
@@ -154,10 +163,12 @@ function ProjectView() {
         {tab === "governance" && view === "decisions" && <DecisionLog projectId={project.id} focusId={search.get("decision")} />}
         {tab === "team" && view === "people" && <PeopleTab project={project} />}
         {tab === "team" && view === "setup" && <SetupTab project={project} />}
-      </div>
-      <NewItemKey enabled={tab === "work"} onNew={newItem} />
+      </fieldset>
+      <NewItemKey enabled={tab === "work" && !readOnly} onNew={newItem} />
 
-      <ItemDrawer itemId={search.get("item")} onClose={() => setQuery({ item: null })} />
+      <fieldset disabled={readOnly} className="m-0 min-w-0 border-0 p-0">
+        <ItemDrawer itemId={search.get("item")} onClose={() => setQuery({ item: null })} />
+      </fieldset>
     </Page>
   );
 }

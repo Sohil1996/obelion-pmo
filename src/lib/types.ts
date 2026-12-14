@@ -54,8 +54,20 @@ export const PROBABILITIES = ["Rare", "Unlikely", "Possible", "Likely", "Almost 
 export type Severity = (typeof SEVERITIES)[number];
 export type Probability = (typeof PROBABILITIES)[number];
 
-export type SystemRole = "Owner" | "Admin" | "Account manager" | "Project manager" | "Member";
-export const SYSTEM_ROLES: SystemRole[] = ["Owner", "Admin", "Account manager", "Project manager", "Member"];
+/** Canonical roles (Roles, Permissions & Access Control v3.2). A role belongs to an assignment: user × role × scope. */
+export type SystemRole = "Company Admin" | "Project Manager" | "Team Member" | "Observer" | "Client";
+export const SYSTEM_ROLES: SystemRole[] = ["Company Admin", "Project Manager", "Team Member", "Observer", "Client"];
+/** Internal roles (everyone except clients). */
+export const STAFF_ROLES: SystemRole[] = ["Company Admin", "Project Manager", "Team Member", "Observer"];
+/** A person's role on one project. */
+export type ProjectRole = "Project Manager" | "Team Member" | "Observer" | "Client";
+export const ROLE_HELP: Record<SystemRole, string> = {
+  "Company Admin": "Whole workspace: users, roles, access, settings, clients and governance",
+  "Project Manager": "Runs assigned projects, or every project of an assigned client portfolio",
+  "Team Member": "Works on assigned projects: items, tasks, risks and updates",
+  Observer: "Read-only view of assigned projects",
+  Client: "Client portal only: published progress, reports and the release approval",
+};
 
 export interface User {
   id: string;
@@ -67,6 +79,13 @@ export interface User {
   title: string;
   department: string;
   active: boolean;
+  /** Locked by platform support: can't sign in until unlocked. */
+  locked?: boolean;
+  /** Client users: the one client account they belong to. */
+  clientId?: string | null;
+  /** Project Managers: client accounts whose projects they manage (client-portfolio assignment). */
+  portfolioClientIds?: string[];
+  createdAt?: string;
 }
 
 export interface Client {
@@ -134,6 +153,8 @@ export interface Project {
   programme?: string;
   type?: string;
   tags?: string[];
+  /** Project assignments: user id → role on this project. Company Admins don't need one. */
+  members: Record<string, ProjectRole>;
 }
 
 export interface Comment {
@@ -198,7 +219,7 @@ export interface Signoff {
   role: RaciRole;
   userId: string;
   at: string;
-  outcome: "Approved" | "Sent back";
+  outcome: "Approved" | "Sent back" | "Reopened";
   note: string;
 }
 
@@ -218,6 +239,8 @@ export interface Release {
   measurement: { metric: string; value: string; source: string; lesson: string } | null;
   /** When the release entered each phase, and when a gate sent it back. */
   phaseHistory?: { phase: ReleasePhase; enteredAt: string; sendBacks: string[] }[];
+  /** Shown to the client in the portal. */
+  published?: boolean;
 }
 
 export interface Kpi {
@@ -248,6 +271,8 @@ export interface Milestone {
   /** The first agreed date; date moves when re-planned. */
   baseline?: string;
   doneAt?: string;
+  /** Shown to the client in the portal. */
+  published?: boolean;
 }
 
 export interface Persona {
@@ -334,7 +359,7 @@ export const RULE_TRIGGERS = [
   "Release advances a phase",
 ] as const;
 export const RULE_ACTIONS = ["Notify a role", "Create a follow-up task", "Flag in the daily briefing"] as const;
-export const RULE_TARGETS = ["Gate owner", "Item owner", "Project manager", "Admin"] as const;
+export const RULE_TARGETS = ["Gate owner", "Item owner", "Project Manager", "Company Admin"] as const;
 
 export interface Rule {
   id: string;

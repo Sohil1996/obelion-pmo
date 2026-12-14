@@ -67,11 +67,11 @@ export const DEFAULT_REPORT_SETTINGS: ReportSettings = {
   hidden: { Executive: ["teamDetail"], PMO: [], Team: [], Client: ["risks", "people", "blockers", "gates", "decisions", "teamDetail"] },
   branding: { logo: null, color: "#00463c", cover: true, coverTitle: "Portfolio report", pageSize: "A4", orientation: "landscape", language: "en" },
   permissions: {
-    run: ["Owner", "Admin", "Account manager", "Project manager", "Member"],
-    export: ["Owner", "Admin", "Account manager", "Project manager", "Member"],
-    send: ["Owner", "Admin", "Account manager", "Project manager"],
-    schedule: ["Owner", "Admin", "Account manager"],
-    configure: ["Owner", "Admin"],
+    run: ["Company Admin", "Project Manager", "Team Member", "Observer"],
+    export: ["Company Admin", "Project Manager", "Team Member", "Observer"],
+    send: ["Company Admin", "Project Manager"],
+    schedule: ["Company Admin", "Project Manager"],
+    configure: ["Company Admin"],
   },
   alerts: { projectRed: true, gateWaiting: true },
 };

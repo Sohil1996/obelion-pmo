@@ -4,10 +4,14 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { createSeed, SEED_VERSION } from "./seed";
 import { todayISO } from "./dates";
 import { reportActions } from "./report-actions";
-import { byId, decisionAudience, gateChecks, gateKeeper, nextReleasePhase, nextVersion } from "./selectors";
+import { approvalBlock, byId, canContribute, canManage, decisionAudience, gateChecks, gateKeeper, isWorkspaceAdmin, nextReleasePhase, nextVersion, projectAccess, scopeState } from "./selectors";
 import {
+  GATE_KEEPER,
   ITEM_PHASES,
+  RELEASE_PHASES,
   type AppState,
+  type ProjectRole,
+  type SystemRole,
   type BacklogItem,
   type Client,
   type Decision,
@@ -108,7 +112,8 @@ function useAppStore() {
       signIn(email: string, password: string): string | null {
         const u = s().users.find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
         if (!u) return "We couldn't find an account with that email. Check the spelling, or pick a demo account below.";
-        if (!u.active) return "This account is deactivated. Ask a workspace admin.";
+        if (!u.active) return "This account is deactivated. Ask a Company Admin.";
+        if (u.locked) return "This account is locked. Contact support or a Company Admin.";
         if (u.password !== password) return "That password doesn't match. Try again, or use “Forgot password?” to get a reset link.";
         try {
           localStorage.setItem(SESSION_KEY, u.id);
@@ -173,6 +178,15 @@ function useAppStore() {
           resources: data.resources,
           environments: [],
           createdAt: todayISO(),
+          members: (() => {
+            const m: Project["members"] = {};
+            const st0 = s();
+            const isStaff = (id: string | null | undefined) => { const u = id ? byId(st0.users, id) : null; return u && u.role !== "Company Admin" && u.role !== "Client" ? u : null; };
+            Object.values(data.roles).forEach((id) => { if (isStaff(id)) m[id!] = isStaff(id)!.role === "Observer" ? "Observer" : "Team Member"; });
+            if (isStaff(data.leadId)) m[data.leadId] = "Project Manager";
+            if (isStaff(me())) m[me()] = "Project Manager";
+            return m;
+          })(),
         };
         const release: Release = { id: relId, projectId: id, version: data.startVersion, name: "First release", phase: "Planning", targetDate: data.targetDate, milestoneId: null, gate: null, evidence: {}, signoffs: [], notes: "", scope: null, measurement: null };
         mutate((st) => ({ ...st, projects: [...st.projects, project], releases: [...st.releases, release] }), { text: `created project ${data.name}`, projectId: id });
@@ -184,7 +198,11 @@ function useAppStore() {
         if (!quiet) toast("Saved", { tone: "success" });
       },
       assignRole(projectId: string, role: RaciRole, userId: string | null) {
-        const u = byId(s().users, userId);
+        const st0 = s();
+        const p = byId(st0.projects, projectId);
+        const u = byId(st0.users, userId);
+        if (!p || !canManage(projectAccess(st0, st0.currentUserId, p))) return void toast("Only the project's manager or a Company Admin can assign gate roles", { tone: "error" });
+        if (u && !canContribute(projectAccess(st0, u.id, p))) return void toast(`${u.name} isn't a Team Member or Project Manager on this project, so they can't approve its gates`, { tone: "error" });
         mutate((st) => ({ ...st, projects: st.projects.map((p) => (p.id === projectId ? { ...p, roles: { ...p.roles, [role]: userId } } : p)) }), { text: userId ? `made ${u?.name} ${role}` : `cleared ${role}`, projectId });
         toast(userId ? `${u?.name} is now ${role}` : `${role} unassigned`);
       },
@@ -252,8 +270,9 @@ function useAppStore() {
         const r = byId(st0.releases, releaseId);
         if (!r?.gate) return false;
         const k = gateKeeper(st0, r);
-        if (!k || k.userId !== st0.currentUserId) {
-          toast("Only the gate-keeper can approve this gate", { tone: "error" });
+        const block = approvalBlock(st0, r, st0.currentUserId);
+        if (!k || block) {
+          toast(block ?? "Only the gate-keeper can approve this gate", { tone: "error" });
           return false;
         }
         if (gateChecks(st0, r).some((c) => !c.passed)) {
@@ -294,6 +313,38 @@ function useAppStore() {
           { text: `sent back ${pname(r.projectId)} v${r.version} in ${r.phase}`, projectId: r.projectId },
         );
         toast(`Sent back · v${r.version} stays in ${r.phase}`);
+      },
+      /** Move a release back through the gate it last passed. Needs a reason; the original approval stays on record. */
+      reopenGate(releaseId: string, reason: string) {
+        const st0 = s();
+        const r = byId(st0.releases, releaseId);
+        const p = r && byId(st0.projects, r.projectId);
+        if (!r || !p || !reason.trim()) return;
+        if (!canManage(projectAccess(st0, st0.currentUserId, p))) {
+          toast("Only the project's manager or a Company Admin can reopen a gate", { tone: "error" });
+          return;
+        }
+        const i = RELEASE_PHASES.indexOf(r.phase);
+        if (i <= 0) return;
+        const back = RELEASE_PHASES[i - 1]!;
+        mutate(
+          (st) =>
+            addDecision(
+              {
+                ...st,
+                releases: patch(st.releases, releaseId, {
+                  phase: back,
+                  gate: null,
+                  evidence: {},
+                  phaseHistory: [...(r.phaseHistory ?? []), { phase: back, enteredAt: todayISO(), sendBacks: [] }],
+                  signoffs: [...r.signoffs, { id: uid("s"), from: r.phase, to: back, role: GATE_KEEPER[back] ?? "Product Manager", userId: st.currentUserId, at: new Date().toISOString(), outcome: "Reopened", note: reason.trim() }],
+                }),
+              },
+              { projectId: r.projectId, title: `Gate reopened: v${r.version} back to ${back}`, rationale: reason.trim(), alternatives: [], decidedBy: st.currentUserId, date: todayISO(), source: "Gate", supersedes: null, supersededBy: null, releaseId, phase: { from: r.phase, to: back }, notified: gateNotified(st, r.projectId) },
+            ),
+          { text: `reopened the ${back} gate for ${pname(r.projectId)} v${r.version}: “${reason.trim()}”`, projectId: r.projectId },
+        );
+        toast(`v${r.version} is back in ${back} · the earlier approval stays on record`);
       },
       freezeScope(releaseId: string) {
         const r = byId(s().releases, releaseId);
@@ -511,14 +562,14 @@ function useAppStore() {
       },
 
       /* ── Client portal (actions taken by the client) ── */
-      clientSignoffUat(releaseId: string, approve: boolean, comment: string, contact: string) {
+      clientSignoffUat(releaseId: string, approve: boolean, comment: string, contact: string, userId?: string | null) {
         const r = byId(s().releases, releaseId);
         if (!r) return;
-        const actorId = `client:${contact}`;
+        const actorId = userId ?? `client:${contact}`;
         mutate((st) => {
           let next: AppState = st;
           if (approve) next = { ...next, releases: patch(next.releases, releaseId, { evidence: { ...r.evidence, "uat-signoff": { url: "portal", note: `Signed off in the client portal by ${contact}${comment ? `: “${comment}”` : ""}`, by: actorId, at: new Date().toISOString() } } }) };
-          next = addDecision(next, { projectId: r.projectId, title: approve ? `Client approved UAT for v${r.version}` : `Client returned v${r.version} from UAT`, rationale: comment || (approve ? "Accepted as delivered." : "Changes requested."), alternatives: [], decidedBy: actorId, date: todayISO(), source: "Client", supersedes: null, supersededBy: null, releaseId, notified: [] });
+          next = addDecision(next, { projectId: r.projectId, title: approve ? `Client approved release v${r.version}` : `Client asked for changes to v${r.version}`, rationale: comment || (approve ? "Accepted as delivered." : "Changes requested."), alternatives: [], decidedBy: actorId, date: todayISO(), source: "Client", supersedes: null, supersededBy: null, releaseId, notified: [] });
           return next;
         }, { text: approve ? `signed off UAT for v${r.version} in the client portal` : `returned v${r.version} from UAT: “${comment}”`, projectId: r.projectId, actorId });
         toast(approve ? "Sign-off sent. The project team has been notified." : "Feedback sent to the project team.", { tone: "success" });
@@ -574,13 +625,100 @@ function useAppStore() {
       },
 
       /* ── Team ── */
-      addUser(u: Omit<User, "id" | "active" | "password" | "tone">) {
-        const tones = ["blue", "green", "orange", "pink", "purple", "yellow"] as const;
-        mutate((st) => ({ ...st, users: [...st.users, { ...u, id: uid("u"), active: true, password: "demo1234", tone: tones[st.users.length % tones.length]! }] }), { text: `invited ${u.name}` });
-        toast(`Invitation sent to ${u.email}`, { tone: "success" });
+      /* ── Users and access (Company Admin) ── */
+      /** Create an active account with its role and access in one step. Returns an error message, or null. */
+      createUser(d: { name: string; email: string; password: string; role: SystemRole; title?: string; access: Record<string, ProjectRole>; portfolioClientIds?: string[]; clientId?: string | null }): string | null {
+        const st0 = s();
+        if (!isWorkspaceAdmin(byId(st0.users, me())?.role)) return "Only a Company Admin can add users.";
+        const email = d.email.trim().toLowerCase();
+        if (st0.users.some((u) => u.email.toLowerCase() === email)) return "Someone already uses this email.";
+        const id = uid("u");
+        const tones: User["tone"][] = ["purple", "blue", "green", "orange", "pink", "yellow", "red"];
+        const user: User = { id, name: d.name.trim(), email, password: d.password, tone: tones[st0.users.length % tones.length]!, role: d.role, title: d.title?.trim() || d.role, department: d.role === "Client" ? byId(st0.clients, d.clientId)?.name ?? "Client" : "", active: true, clientId: d.role === "Client" ? d.clientId ?? null : null, portfolioClientIds: d.role === "Project Manager" ? d.portfolioClientIds ?? [] : [], createdAt: todayISO() };
+        mutate((st) => ({ ...st, users: [...st.users, user], projects: st.projects.map((p) => (d.role !== "Company Admin" && d.access[p.id] ? { ...p, members: { ...p.members, [id]: d.access[p.id]! } } : p)) }), { text: `added ${user.name} as ${d.role}` });
+        toast(`${user.name} can sign in now`, { tone: "success" });
+        return null;
       },
-      updateUser(id: string, p: Partial<User>) {
+      /** Change someone's details, role and access. Role changes apply immediately. */
+      saveUser(id: string, d: { name: string; email: string; role: SystemRole; title?: string; access: Record<string, ProjectRole>; portfolioClientIds?: string[]; clientId?: string | null }): string | null {
+        const st0 = s();
+        const meU = byId(st0.users, me());
+        if (!isWorkspaceAdmin(meU?.role)) return "Only a Company Admin can change users.";
+        const u = byId(st0.users, id);
+        if (!u) return "User not found.";
+        const email = d.email.trim().toLowerCase();
+        if (st0.users.some((x) => x.id !== id && x.email.toLowerCase() === email)) return "Someone already uses this email.";
+        const admins = st0.users.filter((x) => x.role === "Company Admin" && x.active);
+        if (u.role === "Company Admin" && d.role !== "Company Admin" && admins.length <= 1) return "The workspace needs at least one Company Admin.";
+        if (id === me() && d.role !== "Company Admin") return "You can't remove your own Company Admin role. Ask another admin.";
+        mutate(
+          (st) => ({
+            ...st,
+            users: patch(st.users, id, { name: d.name.trim(), email, role: d.role, title: d.title?.trim() || u.title, clientId: d.role === "Client" ? d.clientId ?? null : null, portfolioClientIds: d.role === "Project Manager" ? d.portfolioClientIds ?? [] : [] }),
+            projects: st.projects.map((p) => {
+              const m = { ...p.members };
+              delete m[id];
+              if (d.role !== "Company Admin" && d.access[p.id]) m[id] = d.access[p.id]!;
+              return { ...p, members: m };
+            }),
+          }),
+          { text: u.role !== d.role ? `changed ${u.name}'s role: ${u.role} → ${d.role}` : `updated ${u.name}'s access` },
+        );
+        toast("Saved · access changes apply straight away", { tone: "success" });
+        return null;
+      },
+      setUserActive(id: string, active: boolean): string | null {
+        const st0 = s();
+        const u = byId(st0.users, id);
+        if (!u) return "User not found.";
+        if (id === me()) return "You can't deactivate yourself.";
+        if (!active && u.role === "Company Admin" && st0.users.filter((x) => x.role === "Company Admin" && x.active).length <= 1) return "The workspace needs at least one active Company Admin.";
+        mutate((st) => ({ ...st, users: patch(st.users, id, { active }) }), { text: `${active ? "reactivated" : "deactivated"} ${u.name}` });
+        toast(active ? `${u.name} can sign in again` : `${u.name} can't sign in any more · their work and history stay`);
+        return null;
+      },
+      /** Platform support acting on a workspace user, outside the workspace's own permissions. */
+      platformUser(id: string, p: { role?: SystemRole; active?: boolean; locked?: boolean; password?: string }) {
         mutate((st) => ({ ...st, users: patch(st.users, id, p) }));
+      },
+      platformAddUser(d: { name: string; email: string; password: string; role: SystemRole }) {
+        const st0 = s();
+        const tones: User["tone"][] = ["purple", "blue", "green", "orange", "pink", "yellow", "red"];
+        mutate((st) => ({ ...st, users: [...st.users, { id: uid("u"), name: d.name, email: d.email.toLowerCase(), password: d.password, tone: tones[st0.users.length % tones.length]!, role: d.role, title: d.role, department: "", active: true, createdAt: todayISO() }] }));
+      },
+      setUserPassword(id: string, password: string) {
+        const u = byId(s().users, id);
+        if (!u) return;
+        mutate((st) => ({ ...st, users: patch(st.users, id, { password }) }), { text: `set a new password for ${u.name}` });
+        toast(`New password set for ${u.name}`, { tone: "success" });
+      },
+      /** Project membership. Company Admins manage anyone; Project Managers may add existing Team Members and Observers to their own projects. */
+      setProjectMember(projectId: string, userId: string, role: ProjectRole | null): string | null {
+        const st0 = s();
+        const p = byId(st0.projects, projectId);
+        const u = byId(st0.users, userId);
+        const actor = byId(st0.users, me());
+        if (!p || !u || !actor) return "Not found.";
+        const admin = isWorkspaceAdmin(actor.role);
+        if (!admin) {
+          if (!canManage(projectAccess(st0, actor.id, p))) return "Only the project's manager or a Company Admin can change who's on this project.";
+          if (!(u.role === "Team Member" || u.role === "Observer") || (role && role !== "Team Member" && role !== "Observer")) return "Project Managers can add existing Team Members and Observers. Ask a Company Admin for anything else.";
+        }
+        if (role && role !== "Client" && u.role === "Client") return "Clients can only have client access.";
+        const inGateRole = Object.values(p.roles).includes(userId);
+        if ((!role || role === "Observer") && inGateRole) return `${u.name} holds a gate role here. Reassign it first.`;
+        mutate((st) => ({ ...st, projects: st.projects.map((x) => { if (x.id !== projectId) return x; const m = { ...x.members }; if (role) m[userId] = role; else delete m[userId]; return { ...x, members: m }; }) }), { text: role ? `gave ${u.name} ${role} access to ${p.name}` : `removed ${u.name} from ${p.name}`, projectId });
+        toast(role ? `${u.name} added as ${role}` : `${u.name} removed from ${p.name}`);
+        return null;
+      },
+      /** Publish or hide a release or milestone in the client portal. Audited. */
+      setPublished(kind: "release" | "milestone", id: string, on: boolean) {
+        const st0 = s();
+        const x = kind === "release" ? byId(st0.releases, id) : byId(st0.milestones, id);
+        if (!x) return;
+        const label = kind === "release" ? `release v${(x as Release).version}` : `milestone “${(x as Milestone).title}”`;
+        mutate((st) => (kind === "release" ? { ...st, releases: patch(st.releases, id, { published: on }) } : { ...st, milestones: patch(st.milestones, id, { published: on }) }), { text: `${on ? "published" : "unpublished"} ${label} ${on ? "to" : "from"} the client portal`, projectId: x.projectId });
+        toast(on ? "Visible to the client" : "Hidden from the client");
       },
 
       /* ── Workspace ── */
@@ -614,7 +752,9 @@ function useAppStore() {
     };
   }, [mutate, toast]);
 
-  return { state, ready, session, actions, toasts, toast, dismissToast };
+  // Everyone gets only the projects they're assigned to; actions still see the whole workspace.
+  const scoped = useMemo(() => scopeState(state, state.currentUserId), [state]);
+  return { state: scoped, fullState: state, ready, session, actions, toasts, toast, dismissToast };
 }
 
 type Store = ReturnType<typeof useAppStore>;

@@ -30,7 +30,7 @@ export function useReporting() {
       return k ? !included.has(k) : false;
     };
     const me = state.users.find((u) => u.id === state.currentUserId);
-    const role = me?.role ?? "Member";
+    const role = me?.role ?? "Team Member";
     const can = (a: ReportAction) => canDo(state.reportSettings, role, a);
     const thresholdsFor = (scope?: ScopeRef) => effectiveThresholds(systemThresholds, state.reportSettings, scope?.kind === "portfolio" ? state.portfolios.find((p) => p.id === scope.id) : null);
     const ctx = (scope?: ScopeRef) => liveCtx(state, state.reportSnapshots, state.sentReports, thresholdsFor(scope));

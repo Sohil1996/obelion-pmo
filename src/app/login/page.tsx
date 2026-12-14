@@ -8,7 +8,7 @@ import { useAdmin } from "@/lib/admin-store";
 import { Avatar, Button, Field, FieldError, Input, Logo } from "@/components/ui";
 
 function LoginForm() {
-  const { state, actions } = useStore();
+  const { state, fullState, actions } = useStore();
   const admin = useAdmin();
   const router = useRouter();
   const next = useSearchParams().get("next") || "/";
@@ -51,8 +51,11 @@ function LoginForm() {
       }
       const err = actions.signIn(creds.email, creds.password);
       setBusy(false);
-      if (err) setError(err);
-      else router.replace(next.startsWith("/admin") ? "/" : next);
+      if (err) return setError(err);
+      // Clients only ever see their portal.
+      const u = fullState.users.find((x) => x.email.toLowerCase() === creds.email.trim().toLowerCase());
+      if (u?.role === "Client") router.replace("/portal");
+      else router.replace(next.startsWith("/admin") || next.startsWith("/portal") ? "/" : next);
     }, 450);
   };
 
@@ -112,9 +115,7 @@ function LoginForm() {
                   Forgot password?
                 </button>
               </form>
-              <p className="mt-4 text-center text-[13px] text-muted">
-                A client of ours? <a href="/portal" className="text-link hover:underline">Sign in to the client portal</a>
-              </p>
+              <p className="mt-4 text-center text-[13px] text-muted">One sign-in for your team, your clients and Obelion staff.</p>
 
               <div className="mt-10">
                 <div className="mb-2.5 flex items-center gap-3 text-xs text-faint">
@@ -124,7 +125,7 @@ function LoginForm() {
                 </div>
                 <div className="mb-2 px-2.5 text-xs font-medium text-faint">Tenant users · {state.workspace.name}</div>
                 <div className="stagger flex flex-col gap-1">
-                  {state.users.filter((u) => u.active).map((u) => (
+                  {fullState.users.filter((u) => u.active && u.role !== "Client").map((u) => (
                     <button
                       key={u.id}
                       type="button"
@@ -138,7 +139,29 @@ function LoginForm() {
                       <Avatar name={u.name} tone={u.tone} size={28} />
                       <span className="min-w-0 flex-1">
                         <span className="block text-[13px] font-medium">{u.name}</span>
-                        <span className="block text-xs text-muted">{u.role === "Owner" || u.role === "Admin" ? `Workspace ${u.role.toLowerCase()}` : u.role}</span>
+                        <span className="block text-xs text-muted">{u.role}</span>
+                      </span>
+                      <ArrowRight size={14} className="text-faint opacity-0 transition-opacity group-hover:opacity-100" />
+                    </button>
+                  ))}
+                </div>
+                <div className="mb-2 mt-5 px-2.5 text-xs font-medium text-faint">Clients of {state.workspace.name} · client portal</div>
+                <div className="flex flex-col gap-1">
+                  {fullState.users.filter((u) => u.active && u.role === "Client").map((u) => (
+                    <button
+                      key={u.id}
+                      type="button"
+                      onClick={() => {
+                        setEmail(u.email);
+                        setPassword(u.password);
+                        submit(undefined, { email: u.email, password: u.password });
+                      }}
+                      className="press group flex items-center gap-3 rounded-md px-2.5 py-2 text-left hover:bg-hover"
+                    >
+                      <Avatar name={u.name} tone={u.tone} size={28} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[13px] font-medium">{u.name}</span>
+                        <span className="block text-xs text-muted">{fullState.clients.find((c) => c.id === u.clientId)?.name}</span>
                       </span>
                       <ArrowRight size={14} className="text-faint opacity-0 transition-opacity group-hover:opacity-100" />
                     </button>

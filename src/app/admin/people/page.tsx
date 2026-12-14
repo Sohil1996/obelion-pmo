@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { KeyRound, Lock, MoreHorizontal, Plus, Search, ShieldCheck, Trash2, Unlock } from "lucide-react";
+import { PasswordModal } from "@/components/admin/tenant-tabs";
 import { AdminPage } from "@/components/admin/shell";
 import { PermButton, ReasonModal } from "@/components/admin/parts";
 import { ROLE_SUMMARY, useAdmin } from "@/lib/admin-store";
@@ -31,6 +32,7 @@ function AllUsers() {
   const [tenant, setTenant] = useState("all");
   const [status, setStatus] = useState("all");
   const [lock, setLock] = useState<TenantUser | null>(null);
+  const [pw, setPw] = useState<TenantUser | null>(null);
   const shown = useMemo(
     () => state.users.filter((u) => (tenant === "all" || u.tenantId === tenant) && (status === "all" || u.status === status) && (!q || `${u.name} ${u.email}`.toLowerCase().includes(q.toLowerCase()))),
     [state.users, tenant, status, q],
@@ -49,7 +51,7 @@ function AllUsers() {
         </Select>
         <Select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} className="w-36">
           <option value="all">Any status</option>
-          {["Active", "Invited", "Locked", "Deactivated"].map((s) => <option key={s}>{s}</option>)}
+          {["Active", "Locked", "Deactivated"].map((s) => <option key={s}>{s}</option>)}
         </Select>
         <span className="text-[13px] text-muted">{shown.length} people</span>
       </div>
@@ -74,11 +76,7 @@ function AllUsers() {
                         <Menu align="right" trigger={({ toggle, open }) => <button type="button" onClick={toggle} aria-expanded={open} aria-label={`Actions for ${u.name}`} className="flex size-7 items-center justify-center rounded text-muted hover:bg-hover hover:text-text"><MoreHorizontal size={16} /></button>}>
                           {(close) => (
                             <>
-                              {u.status === "Invited" ? (
-                                <MenuItem icon={<KeyRound size={15} />} onClick={() => { close(); actions.resendInvite(u.id); toast(`Invite sent again to ${u.email}`); }}>Resend invite</MenuItem>
-                              ) : (
-                                <MenuItem icon={<KeyRound size={15} />} onClick={() => { close(); actions.resetPassword(u.id); toast(`Password reset link sent to ${u.email}`, { tone: "success" }); }}>Send password reset</MenuItem>
-                              )}
+                              <MenuItem icon={<KeyRound size={15} />} onClick={() => { close(); setPw(u); }}>Set new password</MenuItem>
                               {u.status === "Active" && <MenuItem icon={<Lock size={15} />} onClick={() => { close(); setLock(u); }}>Lock account</MenuItem>}
                               {u.status === "Locked" && <MenuItem icon={<Unlock size={15} />} onClick={() => { close(); actions.setMemberStatus(u.id, "Active"); toast(`${u.name} unlocked`); }}>Unlock account</MenuItem>}
                             </>
@@ -94,6 +92,7 @@ function AllUsers() {
         </div>
       )}
       <ReasonModal open={!!lock} title={`Lock ${lock?.name}?`} body="They are signed out everywhere and can't sign in until unlocked." confirm="Lock account" danger onClose={() => setLock(null)} onConfirm={(r) => { actions.setMemberStatus(lock!.id, "Locked", r); toast(`${lock!.name} locked`); setLock(null); }} />
+      <PasswordModal user={pw} onClose={() => setPw(null)} />
     </div>
   );
 }

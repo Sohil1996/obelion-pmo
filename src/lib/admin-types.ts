@@ -67,7 +67,8 @@ export interface Tenant {
   demo?: boolean;
 }
 
-export type MemberRole = "Owner" | "Admin" | "Member";
+export type MemberRole = "Company Admin" | "Project Manager" | "Team Member" | "Observer" | "Client";
+export const MEMBER_ROLES: MemberRole[] = ["Company Admin", "Project Manager", "Team Member", "Observer", "Client"];
 export type MemberStatus = "Active" | "Invited" | "Locked" | "Deactivated";
 export interface TenantUser {
   id: string;

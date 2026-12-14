@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, CircleDashed, Download, Link2, Lock, Plus, Snowflake, Sparkles, X } from "lucide-react";
+import { Check, CircleDashed, Download, Link2, Lock, Plus, RotateCcw, Snowflake, Sparkles, X } from "lucide-react";
 import { useMe, useStore } from "@/lib/store";
 import { daysBetween, formatDate, formatDateTime, todayISO } from "@/lib/dates";
-import { byId, gateChecks, gateKeeper, isShipped, nextReleasePhase, nextVersion, releaseDaysLate, releaseIdx, releaseItems, scopeDiff } from "@/lib/selectors";
+import { approvalBlock, byId, canManage, gateChecks, gateKeeper, isShipped, projectAccess, nextReleasePhase, nextVersion, releaseDaysLate, releaseIdx, releaseItems, scopeDiff } from "@/lib/selectors";
 import { GATE_KEEPER, RELEASE_PHASES, type Project, type Release } from "@/lib/types";
 import { Avatar, Button, ConfirmButton, cx, DateInput, EmptyState, Field, Hint, IconButton, Input, Modal, SectionTitle, Select, StatusTag, Tag, Textarea } from "../ui";
 
@@ -57,7 +57,7 @@ export function ReleasesTab({ project, selected, onSelect, openItem }: { project
 }
 
 function ReleaseDetail({ release: r, project, openItem }: { release: Release; project: Project; openItem: (id: string) => void }) {
-  const { state, actions } = useStore();
+  const { state, fullState, actions } = useStore();
   const me = useMe();
   const idx = releaseIdx(r.phase);
   const next = nextReleasePhase(r.phase);
@@ -66,6 +66,9 @@ function ReleaseDetail({ release: r, project, openItem }: { release: Release; pr
   const checks = gateChecks(state, r);
   const failing = checks.filter((c) => !c.passed);
   const isKeeper = keeper?.userId === me.id;
+  const block = r.gate && isKeeper ? approvalBlock(fullState, r, me.id) : null;
+  const manager = canManage(projectAccess(fullState, me.id, project));
+  const [reopen, setReopen] = useState<string | null>(null);
   const items = releaseItems(state, r).filter((i) => i.type !== "Epic");
   const diff = scopeDiff(state, r);
   const late = releaseDaysLate(r);
@@ -98,6 +101,7 @@ function ReleaseDetail({ release: r, project, openItem }: { release: Release; pr
           <h2 className="text-2xl font-semibold tabular-nums">v{r.version}</h2>
           <input aria-label="Release name" defaultValue={r.name} onBlur={(e) => e.target.value.trim() && e.target.value !== r.name && actions.updateRelease(r.id, { name: e.target.value.trim() })} className="min-w-0 flex-1 bg-transparent text-lg text-muted outline-none focus:text-text" />
           <Button size="sm" variant="ghost" onClick={downloadRecord}><Download size={13} /> Sign-off record</Button>
+          {manager && idx > 0 && reopen === null && <Button size="sm" variant="ghost" onClick={() => setReopen("")}><RotateCcw size={13} /> Reopen gate</Button>}
         </div>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-muted">
           <label className="flex items-center gap-2">
@@ -114,6 +118,17 @@ function ReleaseDetail({ release: r, project, openItem }: { release: Release; pr
           </label>
         </div>
 
+        {reopen !== null && (
+          <form className="anim-enter flex flex-col gap-2 rounded-lg border border-line p-3" onSubmit={(e) => { e.preventDefault(); if (reopen.trim()) { actions.reopenGate(r.id, reopen); setReopen(null); } }}>
+            <span className="text-[13px] font-medium">Reopen the {RELEASE_PHASES[idx - 1]} → {r.phase} gate</span>
+            <p className="text-xs text-muted">v{r.version} goes back to {RELEASE_PHASES[idx - 1]} and that gate has to be approved again. The original approval stays in the record.</p>
+            <div className="flex flex-wrap gap-2">
+              <Input autoFocus aria-label="Reason for reopening" value={reopen} onChange={(e) => setReopen(e.target.value)} placeholder="Why it has to be approved again (required)" className="min-w-[240px] flex-1" />
+              <Button onClick={() => setReopen(null)}>Cancel</Button>
+              <Button type="submit" variant="danger" disabled={!reopen.trim()}>Reopen</Button>
+            </div>
+          </form>
+        )}
         <ol className="grid grid-cols-7 gap-1.5" aria-label={`Release lifecycle, currently ${r.phase}`}>
           {RELEASE_PHASES.map((ph, i) => {
             const role = GATE_KEEPER[ph];
@@ -151,7 +166,7 @@ function ReleaseDetail({ release: r, project, openItem }: { release: Release; pr
                     <div className="text-sm">{c.label}</div>
                     <div className={cx("text-xs", c.passed ? "text-muted" : "text-tone-orange")}>{c.detail}</div>
                   </div>
-                  <Tag tone={c.kind === "auto" ? "gray" : "blue"}>{c.kind === "auto" ? "Checked from data" : "Evidence"}</Tag>
+                  <Tag tone={c.id === "uat-signoff" && c.kind === "auto" ? "orange" : c.kind === "auto" ? "gray" : "blue"}>{c.id === "uat-signoff" && c.kind === "auto" ? "Client approval" : c.kind === "auto" ? "Checked from data" : "Evidence"}</Tag>
                 </div>
                 {c.kind === "evidence" &&
                   (r.evidence[c.id] ? (
@@ -188,6 +203,8 @@ function ReleaseDetail({ release: r, project, openItem }: { release: Release; pr
               </p>
               <Button variant="primary" onClick={() => actions.requestGate(r.id)} disabled={!keeperUser}>Request approval</Button>
             </div>
+          ) : isKeeper && block ? (
+            <p className="flex items-start gap-2 rounded-md bg-tone-orange-bg px-3 py-2 text-[13px] text-tone-orange"><Lock size={13} className="mt-0.5 shrink-0" /> {block}. Ask a Project Manager to reassign the {keeper?.role} role if needed.</p>
           ) : isKeeper ? (
             <div className="flex flex-col gap-3">
               {backNote === null ? (

@@ -198,7 +198,7 @@ function Automations() {
     const t = words.toLowerCase();
     const trigger = RULE_TRIGGERS.find((x) => t.includes(x.split(" ")[1]!.toLowerCase())) ?? (/approv|gate|wait/.test(t) ? "Approval waits more than 2 days" : /block/.test(t) ? "Item enters Blocked" : /overdue|late/.test(t) ? "Task goes overdue" : /kpi/.test(t) ? "KPI falls off target" : /back/.test(t) ? "Item sent back a phase" : "Release advances a phase");
     const action = /task|follow/.test(t) ? "Create a follow-up task" : /brief|digest/.test(t) ? "Flag in the daily briefing" : "Notify a role";
-    const target = /admin/.test(t) ? "Admin" : /owner|assignee/.test(t) ? "Item owner" : /pm|project manager|manager/.test(t) ? "Project manager" : "Gate owner";
+    const target = /admin/.test(t) ? "Company Admin" : /owner|assignee/.test(t) ? "Item owner" : /pm|project manager|manager/.test(t) ? "Project Manager" : "Gate owner";
     setRule({ trigger, action, target });
     actions.useAi(1);
   };

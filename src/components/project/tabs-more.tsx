@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { Download, GitBranch, Plus, RefreshCw, Trash2, Unplug, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { formatDate, formatDateTime, relative, todayISO } from "@/lib/dates";
-import { byId, milestoneState, raidScore, selfApprovalRoles, workload } from "@/lib/selectors";
-import { ITEM_PHASES, PROBABILITIES, RACI_DUTY, RACI_ROLES, RAID_TYPES, SEVERITIES, type Environment, type ItemPhase, type Project, type RaidEntry, type Stakeholder } from "@/lib/types";
+import { byId, canContribute, canManage, milestoneState, projectAccess, raidScore, selfApprovalRoles, workload, type Access } from "@/lib/selectors";
+import { ITEM_PHASES, PROBABILITIES, RACI_DUTY, RACI_ROLES, RAID_TYPES, SEVERITIES, type Environment, type ItemPhase, type Project, type ProjectRole, type RaidEntry, type Stakeholder } from "@/lib/types";
 import { Avatar, Button, Checkbox, Chip, ConfirmButton, cx, DateInput, EmptyState, Field, Hint, IconButton, InlineSelect, Input, Modal, SectionTitle, Select, StatusTag, Switch, Tag, Textarea } from "../ui";
 import { downloadCsv } from "./backlog";
 
@@ -207,9 +207,22 @@ export function RaidTab({ project }: { project: Project }) {
 /* ── People: gate roles, team, external stakeholders ── */
 
 export function PeopleTab({ project }: { project: Project }) {
-  const { state, actions } = useStore();
+  const { state, fullState, actions, toast } = useStore();
   const self = selfApprovalRoles(project);
-  const team = state.users.filter((u) => RACI_ROLES.some((r) => project.roles[r] === u.id) || state.items.some((i) => i.projectId === project.id && i.ownerId === u.id) || project.leadId === u.id);
+  const myAccess = projectAccess(fullState, state.currentUserId, project);
+  const manager = canManage(myAccess);
+  const isAdmin = myAccess === "Company Admin";
+  // Everyone who can open this project, with their role on it.
+  const team = fullState.users
+    .filter((u) => u.role !== "Client" && u.active)
+    .map((u) => ({ u, a: projectAccess(fullState, u.id, project) }))
+    .filter((x) => x.a && (x.a !== "Company Admin" || Object.values(project.roles).includes(x.u.id) || project.leadId === x.u.id)) as { u: (typeof fullState.users)[number]; a: Access }[];
+  // Only people who can work on the project can hold a gate role.
+  const eligible = team.filter((x) => canContribute(x.a)).map((x) => x.u);
+  const candidates = fullState.users.filter((u) => u.active && u.role !== "Client" && u.role !== "Company Admin" && !projectAccess(fullState, u.id, project) && (isAdmin || u.role === "Team Member" || u.role === "Observer"));
+  const [addId, setAddId] = useState("");
+  const [addRole, setAddRole] = useState<ProjectRole>("Team Member");
+  const setMember = (uid: string, r: ProjectRole | null) => { const e = actions.setProjectMember(project.id, uid, r); if (e) toast(e, { tone: "error" }); };
   const ext = state.stakeholders.filter((s) => s.projectId === project.id);
   const [adding, setAdding] = useState(false);
   const [f, setF] = useState<Omit<Stakeholder, "id" | "projectId">>({ name: "", company: "", role: "", raci: "Consulted", email: "" });
@@ -227,35 +240,61 @@ export function PeopleTab({ project }: { project: Project }) {
               </div>
               {self.includes(r) && <Tag tone="orange">Self-approval</Tag>}
               {!project.roles[r] && <Tag tone="red">Needed for gates</Tag>}
-              <Select aria-label={`${r} for ${project.name}`} value={project.roles[r] ?? ""} onChange={(e) => actions.assignRole(project.id, r, e.target.value || null)} className="h-8 w-52 text-[13px]">
+              <Select aria-label={`${r} for ${project.name}`} disabled={!manager} value={project.roles[r] ?? ""} onChange={(e) => actions.assignRole(project.id, r, e.target.value || null)} className="h-8 w-52 text-[13px]">
                 <option value="">Unassigned</option>
-                {state.users.filter((u) => u.active).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                {eligible.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                {project.roles[r] && !eligible.some((u) => u.id === project.roles[r]) && <option value={project.roles[r]!}>{byId(fullState.users, project.roles[r])?.name} (no access)</option>}
               </Select>
             </li>
           ))}
         </ul>
-        <p className="text-[13px] text-muted">R = does the work · A = signs it off (exactly one per gate) · C = consulted · I = informed. The Tech Lead shouldn&apos;t also hold QA or DevOps, or they sign off their own build.</p>
+        <p className="text-[13px] text-muted">Each gate is approved by the person in its role, who must be on this project. No self-approval: whoever asked for an approval can&apos;t give it, and the Tech Lead can&apos;t approve the Testing, Pre-Release or Released gates of their own build.</p>
       </section>
 
       <section className="flex flex-col gap-3">
-        <SectionTitle>Team</SectionTitle>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {team.map((u) => {
+        <SectionTitle hint={isAdmin ? "Company Admins can open every project" : manager ? "You can add existing Team Members and Observers" : "Who can open this project"}>Who has access</SectionTitle>
+        <ul className="divide-y divide-line rounded-lg border border-line">
+          {team.map(({ u, a }) => {
             const roles = RACI_ROLES.filter((r) => project.roles[r] === u.id);
-            const w = workload(state, u.id);
-            const here = w.items.filter((i) => i.projectId === project.id).length;
+            const viaPortfolio = !project.members[u.id] && a === "Project Manager";
+            const editable = manager && a !== "Company Admin" && !viaPortfolio && u.id !== state.currentUserId && (isAdmin || u.role === "Team Member" || u.role === "Observer");
+            const here = workload(state, u.id).items.filter((i) => i.projectId === project.id).length;
             return (
-              <div key={u.id} className="flex items-center gap-3 rounded-lg border border-line px-3 py-2.5">
-                <Avatar name={u.name} tone={u.tone} size={32} />
-                <div className="min-w-0 flex-1">
+              <li key={u.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
+                <Avatar name={u.name} tone={u.tone} size={30} />
+                <div className="min-w-[180px] flex-1">
                   <div className="text-sm font-medium">{u.name}{project.leadId === u.id && <span className="ml-1.5 text-xs font-normal text-muted">· lead</span>}</div>
-                  <div className="truncate text-xs text-muted">{roles.length ? roles.join(", ") : u.title}</div>
+                  <div className="truncate text-xs text-muted">{roles.length ? `Gate roles: ${roles.join(", ")}` : u.title}{here ? ` · ${here} item${here === 1 ? "" : "s"} here` : ""}</div>
                 </div>
-                <div className="text-right text-xs text-muted"><div className="tabular-nums">{here} items here</div><div className={cx("tabular-nums", w.load > 8 && "text-tone-red")}>{w.load} total</div></div>
-              </div>
+                {editable ? (
+                  <>
+                    <Select aria-label={`${u.name}'s role on ${project.name}`} value={project.members[u.id]} onChange={(e) => setMember(u.id, e.target.value as ProjectRole)} className="h-8 w-40 text-[13px]">
+                      {(isAdmin && u.role === "Project Manager" ? ["Project Manager", "Team Member", "Observer"] : u.role === "Observer" ? ["Observer"] : ["Team Member", "Observer"]).map((r) => <option key={r}>{r}</option>)}
+                    </Select>
+                    <IconButton label={`Remove ${u.name} from ${project.name}`} onClick={() => setMember(u.id, null)}><X size={14} /></IconButton>
+                  </>
+                ) : (
+                  <Tag tone={a === "Company Admin" ? "purple" : a === "Project Manager" ? "blue" : a === "Observer" ? "gray" : "green"}>{viaPortfolio ? "Project Manager · client portfolio" : a}</Tag>
+                )}
+              </li>
             );
           })}
-        </div>
+        </ul>
+        {manager && (
+          <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (!addId) return; setMember(addId, addRole); setAddId(""); }}>
+            <Select aria-label="Add a person" value={addId} onChange={(e) => { setAddId(e.target.value); const u = byId(fullState.users, e.target.value); setAddRole(u?.role === "Observer" ? "Observer" : "Team Member"); }} className="w-56">
+              <option value="">{candidates.length ? "Add a person…" : "Everyone eligible is already here"}</option>
+              {candidates.map((u) => <option key={u.id} value={u.id}>{u.name} · {u.role}</option>)}
+            </Select>
+            {addId && (
+              <Select aria-label="Role on this project" value={addRole} onChange={(e) => setAddRole(e.target.value as ProjectRole)} className="w-40">
+                {(byId(fullState.users, addId)?.role === "Observer" ? ["Observer"] : isAdmin && byId(fullState.users, addId)?.role === "Project Manager" ? ["Project Manager", "Team Member", "Observer"] : ["Team Member", "Observer"]).map((r) => <option key={r}>{r}</option>)}
+              </Select>
+            )}
+            <Button type="submit" disabled={!addId}><Plus size={13} /> Add</Button>
+            {!isAdmin && <span className="text-xs text-muted">New people and clients are added by a Company Admin in Users.</span>}
+          </form>
+        )}
       </section>
 
       <section className="flex flex-col gap-3">
@@ -309,6 +348,8 @@ export function SetupTab({ project }: { project: Project }) {
 
   return (
     <div className="flex max-w-3xl flex-col gap-9">
+      <ClientSharing project={project} />
+
       <section className="flex flex-col gap-4">
         <SectionTitle>Details</SectionTitle>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -404,5 +445,43 @@ export function SetupTab({ project }: { project: Project }) {
         </form>
       </section>
     </div>
+  );
+}
+
+/** What the client sees of this project in their portal. Default: nothing until published. */
+function ClientSharing({ project }: { project: Project }) {
+  const { state, fullState, actions } = useStore();
+  const client = byId(state.clients, project.clientId);
+  const clientUsers = fullState.users.filter((u) => u.role === "Client" && u.active && project.members[u.id] === "Client");
+  const rels = state.releases.filter((r) => r.projectId === project.id).sort((a, b) => a.targetDate.localeCompare(b.targetDate));
+  const ms = state.milestones.filter((m) => m.projectId === project.id).sort((a, b) => a.date.localeCompare(b.date));
+  return (
+    <section className="flex flex-col gap-3">
+      <SectionTitle hint={clientUsers.length ? `Seen by ${clientUsers.map((u) => u.name).join(", ")} in the client portal` : `No client user on this project yet${client ? ` · a Company Admin adds them in Users` : ""}`}>Shared with the client</SectionTitle>
+      <div className="grid gap-3 md:grid-cols-2">
+        <ul className="divide-y divide-line rounded-lg border border-line">
+          <li className="px-3 py-2 text-xs font-medium text-muted">Releases</li>
+          {rels.map((r) => (
+            <li key={r.id} className="flex items-center gap-2 px-3 py-2 text-[13px]">
+              <span className="min-w-0 flex-1 truncate">v{r.version} {r.name} <span className="text-muted">· {r.phase}</span></span>
+              {r.phase === "UAT" && !r.published && <span className="text-xs text-muted">shown for approval</span>}
+              <Switch label={`Show v${r.version} to the client`} checked={!!r.published} onChange={(v) => actions.setPublished("release", r.id, v)} />
+            </li>
+          ))}
+          {rels.length === 0 && <li className="px-3 py-2 text-[13px] text-muted">No releases yet.</li>}
+        </ul>
+        <ul className="divide-y divide-line rounded-lg border border-line">
+          <li className="px-3 py-2 text-xs font-medium text-muted">Milestones</li>
+          {ms.map((m) => (
+            <li key={m.id} className="flex items-center gap-2 px-3 py-2 text-[13px]">
+              <span className="min-w-0 flex-1 truncate">{m.title} <span className="text-muted">· {m.done ? "done" : m.date}</span></span>
+              <Switch label={`Show ${m.title} to the client`} checked={!!m.published} onChange={(v) => actions.setPublished("milestone", m.id, v)} />
+            </li>
+          ))}
+          {ms.length === 0 && <li className="px-3 py-2 text-[13px] text-muted">No milestones yet.</li>}
+        </ul>
+      </div>
+      <p className="text-xs text-muted">Unpublished items stay internal. A release waiting for the client&apos;s approval is always shown to them. Publishing and unpublishing are recorded in the activity log.</p>
+    </section>
   );
 }

@@ -12,14 +12,14 @@ import { RACI_ROLES } from "@/lib/types";
 
 export default function ProjectsPage() {
   const { state } = useStore();
-  const { newProject } = useShell();
+  const { newProject, canCreateProject } = useShell();
   const [status, setStatus] = useState<"all" | "Active" | "On hold" | "Completed">("all");
   const [client, setClient] = useState("all");
   const [q, setQ] = useState("");
   const shown = state.projects.filter((p) => (status === "all" || p.status === status) && (client === "all" || p.clientId === client) && (!q || p.name.toLowerCase().includes(q.toLowerCase())));
 
   return (
-    <Page crumbs={[{ label: "All projects" }]} width="wide" actions={<Button variant="primary" onClick={newProject}><Plus size={14} /> New project</Button>}>
+    <Page crumbs={[{ label: "All projects" }]} width="wide" actions={canCreateProject ? <Button variant="primary" onClick={newProject}><Plus size={14} /> New project</Button> : undefined}>
       <PageHeader title="Projects" lead={`${state.projects.filter((p) => p.status === "Active").length} active across ${new Set(state.projects.map((p) => p.clientId)).size} clients`} />
       <div className="flex flex-wrap items-center gap-2">
         {(["all", "Active", "On hold", "Completed"] as const).map((s) => (
@@ -83,10 +83,12 @@ export default function ProjectsPage() {
               </Link>
             );
           })}
+          {canCreateProject && (
           <button type="button" onClick={newProject} className="press flex min-h-[200px] flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-line text-sm text-muted hover:bg-hover hover:text-text">
             <Plus size={18} />
             New project
           </button>
+          )}
         </div>
       )}
     </Page>

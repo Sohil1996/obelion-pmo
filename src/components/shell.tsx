@@ -48,8 +48,10 @@ interface ShellApi {
   openSearch: () => void;
   openCopilot: (projectId?: string | null) => void;
   newProject: () => void;
+  /** Company Admins and Project Managers create projects. */
+  canCreateProject: boolean;
 }
-const ShellCtx = createContext<ShellApi>({ openNav: () => {}, openKeys: () => {}, openSearch: () => {}, openCopilot: () => {}, newProject: () => {} });
+const ShellCtx = createContext<ShellApi>({ openNav: () => {}, openKeys: () => {}, openSearch: () => {}, openCopilot: () => {}, newProject: () => {}, canCreateProject: false });
 export const useShell = () => useContext(ShellCtx);
 
 const COLLAPSE_KEY = "obelion-pmo:sidebar";
@@ -125,15 +127,19 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleCollapsed]);
 
+  const shellMe = useMe();
+  const canCreateProject = shellMe?.role === "Company Admin" || shellMe?.role === "Project Manager";
+  const { toast: shellToast } = useStore();
   const api = useMemo<ShellApi>(
     () => ({
       openNav: () => setNavOpen(true),
       openKeys: () => setKeysOpen(true),
       openSearch: () => setSearchOpen(true),
       openCopilot: (projectId = null) => setCopilot({ open: true, projectId }),
-      newProject: () => setWizard(true),
+      newProject: () => (canCreateProject ? setWizard(true) : shellToast("Only Company Admins and Project Managers can create projects", { tone: "error" })),
+      canCreateProject,
     }),
-    [],
+    [canCreateProject, shellToast],
   );
 
   return (
@@ -201,7 +207,7 @@ function Sidebar({ collapsed, onToggle, mobile }: { collapsed: boolean; onToggle
   const me = useMe();
   const router = useRouter();
   const { resolved, pref, setPref } = useTheme();
-  const { newProject, openKeys } = useShell();
+  const { newProject, openKeys, canCreateProject } = useShell();
   const [projectsOpen, setProjectsOpen] = useState(true);
   const needs = useMemo(() => needsYou(state, me.id).length, [state, me.id]);
   const overdueTasks = state.tasks.filter((t) => t.assigneeId === me.id && isTaskOverdue(t)).length;
@@ -250,11 +256,13 @@ function Sidebar({ collapsed, onToggle, mobile }: { collapsed: boolean; onToggle
         <NavLink href="/projects" exact collapsed={collapsed} icon={<FolderKanban size={16} />}>
           All projects
         </NavLink>
-        <NavLink href="/clients" collapsed={collapsed} icon={<Building2 size={16} />}>
-          Clients
-        </NavLink>
+        {(me.role === "Company Admin" || me.role === "Project Manager") && (
+          <NavLink href="/clients" collapsed={collapsed} icon={<Building2 size={16} />}>
+            Clients
+          </NavLink>
+        )}
         <NavLink href="/team" collapsed={collapsed} icon={<UsersRound size={16} />}>
-          Team
+          Users
         </NavLink>
 
         {collapsed ? (
@@ -265,9 +273,11 @@ function Sidebar({ collapsed, onToggle, mobile }: { collapsed: boolean; onToggle
                 {p.name}
               </NavLink>
             ))}
-            <button type="button" title="New project" aria-label="New project" onClick={newProject} className="press mx-auto mt-1 flex size-[30px] items-center justify-center rounded-md text-muted hover:bg-hover hover:text-text">
-              <Plus size={15} />
-            </button>
+            {canCreateProject && (
+              <button type="button" title="New project" aria-label="New project" onClick={newProject} className="press mx-auto mt-1 flex size-[30px] items-center justify-center rounded-md text-muted hover:bg-hover hover:text-text">
+                <Plus size={15} />
+              </button>
+            )}
           </>
         ) : (
           <>
@@ -276,9 +286,11 @@ function Sidebar({ collapsed, onToggle, mobile }: { collapsed: boolean; onToggle
                 Projects
                 <ChevronRight size={12} className={cx("transition-transform duration-200", projectsOpen && "rotate-90")} />
               </button>
-              <IconButton label="New project" onClick={newProject} className="size-6 opacity-70 group-hover:opacity-100">
-                <Plus size={14} />
-              </IconButton>
+              {canCreateProject && (
+                <IconButton label="New project" onClick={newProject} className="size-6 opacity-70 group-hover:opacity-100">
+                  <Plus size={14} />
+                </IconButton>
+              )}
             </div>
             <div className={cx("grid transition-[grid-template-rows] duration-200 ease-out", projectsOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
               <div className="flex flex-col gap-0.5 overflow-hidden">
@@ -314,7 +326,7 @@ function Sidebar({ collapsed, onToggle, mobile }: { collapsed: boolean; onToggle
               {!collapsed && (
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13px] font-medium">{me.name}</span>
-                  <span className="block truncate text-xs text-muted">{isWorkspaceAdmin(me.role) ? `Workspace ${me.role.toLowerCase()}` : me.role}</span>
+                  <span className="block truncate text-xs text-muted">{me.role}</span>
                 </span>
               )}
             </button>
@@ -526,7 +538,7 @@ function CommandPalette({ onClose, onNewProject, onCopilot }: { onClose: () => v
       { group: "Actions", label: "New project", run: onNewProject },
       { group: "Actions", label: "Ask Copilot", run: onCopilot, hint: "⌘J" },
       { group: "Actions", label: resolved === "dark" ? "Switch to light mode" : "Switch to dark mode", run: () => setPref(resolved === "dark" ? "light" : "dark") },
-      ...[["Home", "/"], ["Tasks", "/tasks"], ["Work board", "/work"], ["Roadmap", "/roadmap"], ["Decisions", "/decisions"], ["Reports", "/reports"], ["All projects", "/projects"], ["Clients", "/clients"], ["Team", "/team"], ...(isWorkspaceAdmin(byId(state.users, state.currentUserId)?.role) ? [["Settings", "/settings"]] : []), ["Profile", "/profile"]].map(([l, h]) => ({ group: "Pages", label: l!, run: go(h!) })),
+      ...[["Home", "/"], ["Tasks", "/tasks"], ["Work board", "/work"], ["Roadmap", "/roadmap"], ["Decisions", "/decisions"], ["Reports", "/reports"], ["All projects", "/projects"], ["Clients", "/clients"], ["Users", "/team"], ...(isWorkspaceAdmin(byId(state.users, state.currentUserId)?.role) ? [["Settings", "/settings"]] : []), ["Profile", "/profile"]].map(([l, h]) => ({ group: "Pages", label: l!, run: go(h!) })),
       ...state.projects.map((p) => ({ group: "Projects", label: p.name, run: go(`/projects/${p.id}`) })),
       ...state.items.map((i) => ({ group: "Backlog", label: `${i.code} ${i.title}`, run: go(`/projects/${i.projectId}?tab=backlog&item=${i.id}`) })),
       ...state.releases.map((r) => ({ group: "Releases", label: `${byId(state.projects, r.projectId)?.name} v${r.version} ${r.name}`, run: go(`/projects/${r.projectId}?tab=releases&release=${r.id}`) })),

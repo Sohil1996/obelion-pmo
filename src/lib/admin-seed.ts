@@ -3,7 +3,7 @@ import { toISO, todayISO } from "./dates";
 import { SYSTEM_TEMPLATES, WIDGETS } from "./report-catalog";
 import { SYSTEM_THRESHOLDS } from "./reporting";
 
-export const ADMIN_SEED_VERSION = 5;
+export const ADMIN_SEED_VERSION = 6;
 
 /** Dates relative to today so trials, renewals and "last active" stay meaningful. */
 const day = (n: number) => {
@@ -41,15 +41,15 @@ const tenants: Tenant[] = [
 ];
 
 const names: Record<string, [string, string, TenantUser["role"]][]> = {
-  "t-opex": [["John Doe", "john@opex.com.sa", "Owner"], ["Sara Adams", "sara.adams@opex.com.sa", "Admin"], ["Layla Ahmed", "layla@opex.com.sa", "Member"], ["Raj Kumar", "raj@opex.com.sa", "Member"], ["Emily Clark", "emily@opex.com.sa", "Member"]],
-  "t-ghn": [["Dr. Helen Ross", "helen.ross@ghn.sa", "Owner"], ["Leo Martin", "l.martin@ghn.sa", "Admin"], ["Zoe Turner", "z.turner@ghn.sa", "Member"], ["Ryan Cooper", "r.cooper@ghn.sa", "Member"]],
-  "t-riyadh": [["Eng. Paul Walker", "p.walker@rm.gov.sa", "Owner"], ["Nina Patel", "n.patel@rm.gov.sa", "Admin"], ["Ben Carter", "b.carter@rm.gov.sa", "Member"]],
-  "t-nahdi": [["Daniel Scott", "daniel@nahdi-log.com", "Owner"], ["Kate Miller", "kate@nahdi-log.com", "Admin"], ["Tom Harris", "tom@nahdi-log.com", "Member"]],
-  "t-noor": [["Mike Johnson", "mike@alnoor.edu.sa", "Owner"], ["Chris Lee", "chris@alnoor.edu.sa", "Member"]],
-  "t-northwind": [["Sam Wilson", "sam@northwind.vc", "Owner"], ["Anna White", "anna@northwind.vc", "Member"]],
-  "t-sahab": [["Ethan Hall", "ethan@sahab.io", "Owner"]],
-  "t-masar": [["Lucy Green", "lucy@masar.sa", "Owner"], ["Grace Kim", "grace@masar.sa", "Admin"]],
-  "t-qimma": [["Mark Taylor", "mark@qimma.sa", "Owner"]],
+  "t-opex": [["John Doe", "john@opex.com.sa", "Company Admin"], ["Sara Adams", "sara.adams@opex.com.sa", "Company Admin"], ["Layla Ahmed", "layla@opex.com.sa", "Team Member"], ["Raj Kumar", "raj@opex.com.sa", "Team Member"], ["Emily Clark", "emily@opex.com.sa", "Team Member"]],
+  "t-ghn": [["Dr. Helen Ross", "helen.ross@ghn.sa", "Company Admin"], ["Leo Martin", "l.martin@ghn.sa", "Company Admin"], ["Zoe Turner", "z.turner@ghn.sa", "Team Member"], ["Ryan Cooper", "r.cooper@ghn.sa", "Team Member"]],
+  "t-riyadh": [["Eng. Paul Walker", "p.walker@rm.gov.sa", "Company Admin"], ["Nina Patel", "n.patel@rm.gov.sa", "Company Admin"], ["Ben Carter", "b.carter@rm.gov.sa", "Team Member"]],
+  "t-nahdi": [["Daniel Scott", "daniel@nahdi-log.com", "Company Admin"], ["Kate Miller", "kate@nahdi-log.com", "Company Admin"], ["Tom Harris", "tom@nahdi-log.com", "Team Member"]],
+  "t-noor": [["Mike Johnson", "mike@alnoor.edu.sa", "Company Admin"], ["Chris Lee", "chris@alnoor.edu.sa", "Team Member"]],
+  "t-northwind": [["Sam Wilson", "sam@northwind.vc", "Company Admin"], ["Anna White", "anna@northwind.vc", "Team Member"]],
+  "t-sahab": [["Ethan Hall", "ethan@sahab.io", "Company Admin"]],
+  "t-masar": [["Lucy Green", "lucy@masar.sa", "Company Admin"], ["Grace Kim", "grace@masar.sa", "Company Admin"]],
+  "t-qimma": [["Mark Taylor", "mark@qimma.sa", "Company Admin"]],
 };
 const users: TenantUser[] = [];
 Object.entries(names).forEach(([tid, list]) => {
@@ -61,7 +61,7 @@ Object.entries(names).forEach(([tid, list]) => {
       name,
       email,
       role,
-      status: t.status === "Cancelled" ? "Deactivated" : i === list.length - 1 && list.length > 2 && tid === "t-ghn" ? "Invited" : tid === "t-nahdi" && i === 2 ? "Locked" : "Active",
+      status: t.status === "Cancelled" ? "Deactivated" : tid === "t-nahdi" && i === 2 ? "Locked" : "Active",
       lastActiveAt: t.status === "Cancelled" ? t.lastActiveAt : i === 0 ? t.lastActiveAt : day(-1 - i * 3),
     }),
   );

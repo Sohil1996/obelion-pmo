@@ -1,11 +1,11 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { AdminRole, AdminState, ApiScope, AuditEntry, FeatureKey, Limits, LimitKey, MemberRole, MemberStatus, Plan, PlatformSettings, Tenant, TenantStatus } from "./admin-types";
+import type { AdminRole, AdminState, ApiScope, AuditEntry, FeatureKey, Limits, LimitKey, MemberRole, MemberStatus, Plan, PlatformSettings, Tenant, TenantStatus, TenantUser } from "./admin-types";
 import { FEATURE_KEYS, LIMIT_KEYS, LIMIT_LABEL } from "./admin-types";
 import { ADMIN_SEED_VERSION, createAdminSeed } from "./admin-seed";
 import { toISO, todayISO } from "./dates";
-import { uid } from "./store";
+import { uid, useStore } from "./store";
 
 const KEY = "obelion-pmo:admin";
 const SESSION = "obelion-pmo:admin-session";
@@ -200,7 +200,7 @@ function useAdminStoreImpl() {
           };
           const plan = st.plans.find((p) => p.id === f.planId)?.name ?? "";
           return log(
-            { ...st, tenants: [t, ...st.tenants], users: [...st.users, { id: uid("tu"), tenantId: id, name: f.ownerName, email: f.ownerEmail, role: "Owner", status: "Invited", lastActiveAt: null }] },
+            { ...st, tenants: [t, ...st.tenants], users: [...st.users, { id: uid("tu"), tenantId: id, name: f.ownerName, email: f.ownerEmail, role: "Company Admin", status: "Active", lastActiveAt: null }] },
             { tenantId: id, action: "Created tenant", detail: `${f.name} on ${plan}${f.trial ? ` (trial, ${trialDays} days)` : ""}. Invite sent to ${f.ownerEmail}` },
           );
         });
@@ -252,8 +252,10 @@ function useAdminStoreImpl() {
       },
 
       /* Members */
-      inviteMember(tenantId: string, name: string, email: string, role: MemberRole) {
-        mutate((st) => log({ ...st, users: [...st.users, { id: uid("tu"), tenantId, name, email, role, status: "Invited", lastActiveAt: null }], tenants: st.tenants.map((t) => (t.id === tenantId ? { ...t, usage: { ...t.usage, users: t.usage.users + 1 } } : t)) }, { tenantId, action: "Invited member", detail: `${name} (${email}) as ${role}` }));
+      /** Create an active account straight away: name, email, password and role. No invitation email. */
+      addMember(tenantId: string, name: string, email: string, role: MemberRole, _password?: string) {
+        void _password;
+        mutate((st) => log({ ...st, users: [...st.users, { id: uid("tu"), tenantId, name, email, role, status: "Active", lastActiveAt: null }], tenants: st.tenants.map((t) => (t.id === tenantId ? { ...t, usage: { ...t.usage, users: t.usage.users + 1 } } : t)) }, { tenantId, action: "Added member", detail: `${name} (${email}) as ${role}` }));
       },
       setMemberRole(id: string, role: MemberRole) {
         mutate((st) => {
@@ -264,28 +266,20 @@ function useAdminStoreImpl() {
       setMemberStatus(id: string, status: MemberStatus, reason?: string) {
         mutate((st) => {
           const u = st.users.find((x) => x.id === id)!;
-          const verb = status === "Locked" ? "Locked user" : status === "Deactivated" ? "Deactivated user" : "Unlocked user";
+          const verb = status === "Locked" ? "Locked user" : status === "Deactivated" ? "Deactivated user" : u.status === "Locked" ? "Unlocked user" : "Reactivated user";
           return log({ ...st, users: st.users.map((x) => (x.id === id ? { ...x, status } : x)) }, { tenantId: u.tenantId, action: verb, detail: `${u.name} (${u.email})`, before: u.status, after: status, reason });
         });
       },
-      resetPassword(id: string) {
+      setMemberPassword(id: string, _password?: string) {
+        void _password;
         mutate((st) => {
           const u = st.users.find((x) => x.id === id)!;
-          return log(st, { tenantId: u.tenantId, action: "Sent password reset", detail: `${u.name} (${u.email})` });
+          return log(st, { tenantId: u.tenantId, action: "Set a new password", detail: `${u.name} (${u.email})` });
         });
       },
-      resendInvite(id: string) {
-        mutate((st) => {
-          const u = st.users.find((x) => x.id === id)!;
-          return log(st, { tenantId: u.tenantId, action: "Resent invite", detail: `${u.name} (${u.email})` });
-        });
-      },
-      transferOwnership(tenantId: string, toId: string) {
-        mutate((st) => {
-          const from = st.users.find((u) => u.tenantId === tenantId && u.role === "Owner");
-          const to = st.users.find((u) => u.id === toId)!;
-          return log({ ...st, users: st.users.map((u) => (u.id === toId ? { ...u, role: "Owner" } : from && u.id === from.id ? { ...u, role: "Admin" } : u)) }, { tenantId, action: "Transferred ownership", detail: tname(tenantId), before: from?.name, after: to.name });
-        });
+      /** Audit entries for actions on users the workspace itself stores (the demo tenant). */
+      logMember(tenantId: string, action: string, detail: string, before?: string, after?: string, reason?: string) {
+        mutate((st) => log(st, { tenantId, action, detail, before, after, reason }));
       },
 
       /* API keys */
@@ -398,8 +392,48 @@ function useAdminStoreImpl() {
 
 type AdminCtx = ReturnType<typeof useAdminStoreImpl>;
 const Ctx = createContext<AdminCtx | null>(null);
+/** The demo tenant whose users live in the workspace itself. */
+export const LIVE_TENANT = "t-opex";
+
 export function AdminProvider({ children }: { children: ReactNode }) {
-  const v = useAdminStoreImpl();
+  const base = useAdminStoreImpl();
+  const { fullState: ws, actions: wsActions } = useStore();
+  // One source of truth: the demo tenant's members are the workspace's real users.
+  const v = useMemo<AdminCtx>(() => {
+    const live: TenantUser[] = ws.users.map((u) => ({ id: u.id, tenantId: LIVE_TENANT, name: u.name, email: u.email, role: u.role, status: !u.active ? "Deactivated" : u.locked ? "Locked" : "Active", lastActiveAt: u.id === ws.currentUserId ? new Date().toISOString() : u.createdAt ?? null }));
+    const isLive = (id: string) => ws.users.some((u) => u.id === id);
+    const users = [...base.state.users.filter((u) => u.tenantId !== LIVE_TENANT), ...live];
+    const find = (id: string) => users.find((u) => u.id === id);
+    const a = base.actions;
+    return {
+      ...base,
+      state: { ...base.state, users },
+      actions: {
+        ...a,
+        addMember(tenantId: string, name: string, email: string, role: MemberRole, password = "demo1234") {
+          if (tenantId !== LIVE_TENANT) return a.addMember(tenantId, name, email, role);
+          wsActions.platformAddUser({ name, email, password, role });
+          a.logMember(tenantId, "Added member", `${name} (${email}) as ${role}`);
+        },
+        setMemberRole(id: string, role: MemberRole) {
+          if (!isLive(id)) return a.setMemberRole(id, role);
+          const u = find(id)!;
+          wsActions.platformUser(id, { role });
+          a.logMember(LIVE_TENANT, "Changed member role", u.name, u.role, role);
+        },
+        setMemberStatus(id: string, status: MemberStatus, reason?: string) {
+          if (!isLive(id)) return a.setMemberStatus(id, status, reason);
+          const u = find(id)!;
+          wsActions.platformUser(id, { active: status !== "Deactivated", locked: status === "Locked" });
+          a.logMember(LIVE_TENANT, status === "Locked" ? "Locked user" : status === "Deactivated" ? "Deactivated user" : u.status === "Locked" ? "Unlocked user" : "Reactivated user", `${u.name} (${u.email})`, u.status, status, reason);
+        },
+        setMemberPassword(id: string, password?: string) {
+          if (isLive(id) && password) wsActions.platformUser(id, { password });
+          a.setMemberPassword(id);
+        },
+      },
+    };
+  }, [base, ws.users, ws.currentUserId, wsActions]);
   return <Ctx.Provider value={v}>{children}</Ctx.Provider>;
 }
 export function useAdmin() {

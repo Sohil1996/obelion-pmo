@@ -95,7 +95,7 @@ function Access() {
                   {ALL_ROLES.map((r) => {
                     const has = roles.includes(r);
                     return (
-                      <button key={r} type="button" aria-pressed={has} disabled={r === "Owner"} title={r === "Owner" ? "Owners can always get every report" : undefined} onClick={() => setRoles(t, r, !has)} className={cx("h-7 rounded-full border px-2.5 text-[13px]", has ? "border-text bg-text text-bg" : "border-line text-muted hover:bg-hover", r === "Owner" && "cursor-default opacity-70")}>
+                      <button key={r} type="button" aria-pressed={has} disabled={r === "Company Admin"} title={r === "Company Admin" ? "Company Admins can always get every report" : undefined} onClick={() => setRoles(t, r, !has)} className={cx("h-7 rounded-full border px-2.5 text-[13px]", has ? "border-text bg-text text-bg" : "border-line text-muted hover:bg-hover", r === "Company Admin" && "cursor-default opacity-70")}>
                         {r}
                       </button>
                     );
@@ -114,9 +114,9 @@ function Access() {
       <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-line px-4 py-3 text-[13px]">
         <span className="mr-1 text-muted">Can send and schedule reports</span>
         {ALL_ROLES.map((r) => {
-          const has = r === "Owner" || senders.includes(r);
+          const has = r === "Company Admin" || senders.includes(r);
           return (
-            <button key={r} type="button" aria-pressed={has} disabled={r === "Owner"} onClick={() => actions.updateReportSettings({ permissions: { ...s.permissions, send: has ? senders.filter((x) => x !== r) : [...senders, r], schedule: has ? s.permissions.schedule.filter((x) => x !== r) : [...new Set([...s.permissions.schedule, r])] } }, `${r} ${has ? "can no longer" : "can"} send reports`)} className={cx("h-7 rounded-full border px-2.5 text-[13px]", has ? "border-text bg-text text-bg" : "border-line text-muted hover:bg-hover", r === "Owner" && "cursor-default opacity-70")}>
+            <button key={r} type="button" aria-pressed={has} disabled={r === "Company Admin"} onClick={() => actions.updateReportSettings({ permissions: { ...s.permissions, send: has ? senders.filter((x) => x !== r) : [...senders, r], schedule: has ? s.permissions.schedule.filter((x) => x !== r) : [...new Set([...s.permissions.schedule, r])] } }, `${r} ${has ? "can no longer" : "can"} send reports`)} className={cx("h-7 rounded-full border px-2.5 text-[13px]", has ? "border-text bg-text text-bg" : "border-line text-muted hover:bg-hover", r === "Company Admin" && "cursor-default opacity-70")}>
               {r}
             </button>
           );

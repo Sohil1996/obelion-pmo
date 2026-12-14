@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Check, Copy, KeyRound, Lock, Mail, MoreHorizontal, Plus, RotateCcw, Trash2, Unlock, UserCog, UserX, Download, TriangleAlert, Upload } from "lucide-react";
 import { featuresOf, fmtLimit, limitsOf, planOf, useAdmin, usePct, fmtMoney, addDays } from "@/lib/admin-store";
 import { useStore } from "@/lib/store";
-import { FEATURE_KEYS, FEATURE_LABEL, LIMIT_KEYS, LIMIT_LABEL, type ApiScope, type LimitKey, type MemberRole, type Tenant, type TenantUser } from "@/lib/admin-types";
+import { FEATURE_KEYS, FEATURE_LABEL, LIMIT_KEYS, LIMIT_LABEL, MEMBER_ROLES, type ApiScope, type LimitKey, type MemberRole, type Tenant, type TenantUser } from "@/lib/admin-types";
 import { daysBetween, formatDate, relative, todayISO } from "@/lib/dates";
 import { Button, ConfirmModal, EmptyState, Field, FieldError, InlineSelect, Input, Menu, MenuItem, Modal, Segmented, Select, Switch, Tag, Textarea, cx } from "../ui";
 import { KeyVal, Panel, PermButton, ReasonModal, UsageBar, useUsage } from "./parts";
@@ -63,7 +63,7 @@ export function MembersTab({ t }: { t: Tenant }) {
   const usage = useUsage(t);
   const seats = Math.max(usage.users, members.filter((m) => m.status !== "Deactivated").length);
   const [invite, setInvite] = useState(false);
-  const [owner, setOwner] = useState<TenantUser | null>(null);
+  const [pw, setPw] = useState<TenantUser | null>(null);
   const [lock, setLock] = useState<TenantUser | null>(null);
   const [deact, setDeact] = useState<TenantUser | null>(null);
   const full = lim !== null && seats >= lim;
@@ -76,7 +76,7 @@ export function MembersTab({ t }: { t: Tenant }) {
           <UsageBar label="Seats" used={seats} limit={lim} k="users" />
         </div>
         <PermButton perm="tenants" variant="primary" onClick={() => setInvite(true)} disabled={full} title={full ? "The plan's member limit is reached. Raise the limit or change plan first." : undefined}>
-          <Plus size={14} /> Invite member
+          <Plus size={14} /> Add member
         </PermButton>
       </div>
       <div className="overflow-x-auto rounded-lg border border-line">
@@ -98,12 +98,11 @@ export function MembersTab({ t }: { t: Tenant }) {
                   <div className="text-xs text-muted">{m.email}</div>
                 </td>
                 <td className="px-3 py-2.5">
-                  {m.role === "Owner" || !can("tenants") ? (
-                    <span className={m.role === "Owner" ? "font-medium" : undefined}>{m.role}</span>
+                  {!can("tenants") ? (
+                    <span>{m.role}</span>
                   ) : (
-                    <InlineSelect aria-label={`Role of ${m.name}`} value={m.role} onChange={(e) => { actions.setMemberRole(m.id, e.target.value as MemberRole); toast(`${m.name} is now ${e.target.value}`); }}>
-                      <option>Admin</option>
-                      <option>Member</option>
+                    <InlineSelect aria-label={`Role of ${m.name}`} value={m.role} onChange={(e) => { const r = e.target.value as MemberRole; if (m.role === "Company Admin" && r !== "Company Admin" && members.filter((x) => x.role === "Company Admin" && x.status === "Active").length <= 1) return toast("Each tenant needs at least one active Company Admin", { tone: "error" }); actions.setMemberRole(m.id, r); toast(`${m.name} is now ${r}`); }}>
+                      {MEMBER_ROLES.map((r) => <option key={r}>{r}</option>)}
                     </InlineSelect>
                   )}
                 </td>
@@ -114,12 +113,10 @@ export function MembersTab({ t }: { t: Tenant }) {
                     <Menu align="right" trigger={({ toggle, open }) => <button type="button" onClick={toggle} aria-expanded={open} aria-label={`Actions for ${m.name}`} className="flex size-7 items-center justify-center rounded text-muted hover:bg-hover hover:text-text"><MoreHorizontal size={16} /></button>}>
                       {(close) => (
                         <>
-                          {m.status === "Invited" && <MenuItem icon={<Mail size={15} />} onClick={() => { close(); actions.resendInvite(m.id); toast(`Invite sent again to ${m.email}`); }}>Resend invite</MenuItem>}
-                          {can("users") && m.status !== "Invited" && <MenuItem icon={<KeyRound size={15} />} onClick={() => { close(); actions.resetPassword(m.id); toast(`Password reset link sent to ${m.email}`, { tone: "success" }); }}>Send password reset</MenuItem>}
+                          {can("users") && <MenuItem icon={<KeyRound size={15} />} onClick={() => { close(); setPw(m); }}>Set new password</MenuItem>}
                           {can("users") && m.status === "Active" && <MenuItem icon={<Lock size={15} />} onClick={() => { close(); setLock(m); }}>Lock account</MenuItem>}
                           {can("users") && m.status === "Locked" && <MenuItem icon={<Unlock size={15} />} onClick={() => { close(); actions.setMemberStatus(m.id, "Active"); toast(`${m.name} unlocked`); }}>Unlock account</MenuItem>}
-                          {can("tenants") && m.role !== "Owner" && m.status === "Active" && <MenuItem icon={<UserCog size={15} />} onClick={() => { close(); setOwner(m); }}>Make owner</MenuItem>}
-                          {can("tenants") && m.role !== "Owner" && m.status !== "Deactivated" && <MenuItem danger icon={<UserX size={15} />} onClick={() => { close(); setDeact(m); }}>Deactivate</MenuItem>}
+                          {can("tenants") && m.status !== "Deactivated" && !(m.role === "Company Admin" && members.filter((x) => x.role === "Company Admin" && x.status === "Active").length <= 1) && <MenuItem danger icon={<UserX size={15} />} onClick={() => { close(); setDeact(m); }}>Deactivate</MenuItem>}
                           {can("tenants") && m.status === "Deactivated" && <MenuItem icon={<RotateCcw size={15} />} onClick={() => { close(); actions.setMemberStatus(m.id, "Active"); toast(`${m.name} reactivated`); }}>Reactivate</MenuItem>}
                         </>
                       )}
@@ -131,10 +128,10 @@ export function MembersTab({ t }: { t: Tenant }) {
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-muted">The owner can&apos;t be removed or demoted directly: make someone else the owner first.{seats > members.length && ` Demo: ${members.length} of ${seats} members are listed.`}</p>
+      <p className="text-xs text-muted">Each tenant keeps at least one active Company Admin. Which projects people can see is set by the tenant&apos;s Company Admin in their Users page.{seats > members.length && ` Demo: ${members.length} of ${seats} members are listed.`}</p>
 
       <InviteModal open={invite} onClose={() => setInvite(false)} t={t} />
-      <ConfirmModal open={!!owner} title={`Make ${owner?.name} the owner?`} body={<>The current owner becomes an Admin. The owner can manage billing details, members and settings of {t.name}.</>} confirm="Transfer ownership" onClose={() => setOwner(null)} onConfirm={() => { actions.transferOwnership(t.id, owner!.id); toast(`${owner!.name} is now the owner`, { tone: "success" }); setOwner(null); }} />
+      <PasswordModal user={pw} onClose={() => setPw(null)} />
       <ReasonModal open={!!lock} title={`Lock ${lock?.name}?`} body="They are signed out everywhere and can't sign in until unlocked. Use this for a compromised or shared account." confirm="Lock account" danger onClose={() => setLock(null)} onConfirm={(r) => { actions.setMemberStatus(lock!.id, "Locked", r); toast(`${lock!.name} locked`); setLock(null); }} />
       <ReasonModal open={!!deact} title={`Deactivate ${deact?.name}?`} body="They lose access and free up a seat. Their work and history stay in the workspace." confirm="Deactivate" danger optional onClose={() => setDeact(null)} onConfirm={(r) => { actions.setMemberStatus(deact!.id, "Deactivated", r); toast(`${deact!.name} deactivated`); setDeact(null); }} />
     </div>
@@ -144,32 +141,51 @@ export function MembersTab({ t }: { t: Tenant }) {
 function InviteModal({ open, onClose, t }: { open: boolean; onClose: () => void; t: Tenant }) {
   const { state, actions } = useAdmin();
   const { toast } = useStore();
-  const [f, setF] = useState({ name: "", email: "", role: "Member" as MemberRole });
+  const [f, setF] = useState({ name: "", email: "", password: "", role: "Team Member" as MemberRole });
   const [tried, setTried] = useState(false);
   useEffect(() => {
     if (open) {
-      setF({ name: "", email: "", role: "Member" });
+      setF({ name: "", email: "", password: "", role: "Team Member" });
       setTried(false);
     }
   }, [open]);
-  const emailErr = !/^\S+@\S+\.\S+$/.test(f.email.trim()) ? "Enter a valid email" : state.users.some((u) => u.email.toLowerCase() === f.email.trim().toLowerCase()) ? "This email is already a member somewhere" : null;
+  const emailErr = !/^\S+@\S+\.\S+$/.test(f.email.trim()) ? "Enter a valid email" : state.users.some((u) => u.email.toLowerCase() === f.email.trim().toLowerCase()) ? "This email is already used" : null;
+  const pwErr = f.password.length < 8 ? "At least 8 characters" : null;
   const send = () => {
     setTried(true);
-    if (!f.name.trim() || emailErr) return;
-    actions.inviteMember(t.id, f.name.trim(), f.email.trim(), f.role);
-    toast(`Invite sent to ${f.email.trim()}`, { tone: "success" });
+    if (!f.name.trim() || emailErr || pwErr) return;
+    actions.addMember(t.id, f.name.trim(), f.email.trim(), f.role, f.password);
+    toast(`${f.name.trim()} can sign in now`, { tone: "success" });
     onClose();
   };
   return (
-    <Modal open={open} onClose={onClose} title={`Invite to ${t.name}`} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={send}>Send invite</Button></>}>
+    <Modal open={open} onClose={onClose} title={`Add a member to ${t.name}`} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={send}>Add member</Button></>}>
       <div className="flex flex-col gap-4">
         <Field label="Name">{(id) => <><Input id={id} autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /><FieldError>{tried && !f.name.trim() && "Enter a name"}</FieldError></>}</Field>
         <Field label="Email">{(id) => <><Input id={id} type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /><FieldError>{tried && emailErr}</FieldError></>}</Field>
-        <Field label="Role" hint="Admins manage members and settings; members do project work.">
-          {(id) => <Segmented label="Role" value={f.role} onChange={(v) => setF({ ...f, role: v })} options={[{ id: "Member", label: "Member" }, { id: "Admin", label: "Admin" }]} />}
+        <Field label="Password" hint="Share it with them securely.">{(id) => <><Input id={id} type="text" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /><FieldError>{tried && pwErr}</FieldError></>}</Field>
+        <Field label="Role">
+          {(id) => (
+            <Select id={id} value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as MemberRole })}>
+              {MEMBER_ROLES.map((r) => <option key={r}>{r}</option>)}
+            </Select>
+          )}
         </Field>
-        <p className="text-xs text-muted">They get an email to set their own password. No passwords are typed by admins.</p>
+        <p className="text-xs text-muted">Their project access is set by the tenant&apos;s Company Admin. A Company Admin sees the whole workspace straight away.</p>
       </div>
+    </Modal>
+  );
+}
+
+/** Platform support sets a new password for a tenant user. */
+export function PasswordModal({ user, onClose }: { user: TenantUser | null; onClose: () => void }) {
+  const { actions } = useAdmin();
+  const { toast } = useStore();
+  const [pw, setPw] = useState("");
+  useEffect(() => setPw(""), [user]);
+  return (
+    <Modal open={!!user} onClose={onClose} title={`New password for ${user?.name}`} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={pw.length < 8} onClick={() => { actions.setMemberPassword(user!.id, pw); toast(`New password set for ${user!.name}`, { tone: "success" }); onClose(); }}>Set password</Button></>}>
+      <Field label="New password" hint="At least 8 characters. Share it with them securely.">{(id) => <Input id={id} autoFocus type="text" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />}</Field>
     </Modal>
   );
 }

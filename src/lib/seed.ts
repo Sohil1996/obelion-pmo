@@ -1,12 +1,12 @@
 import { withReporting } from "./report-seed";
 import { DEFAULT_REPORT_SETTINGS } from "./report-catalog";
-import type { AppState, BacklogItem, ItemPhase, ItemStatus, ItemType, Priority, RaciRole } from "./types";
+import type { AppState, BacklogItem, ItemPhase, ItemStatus, ItemType, Priority, ProjectRole, RaciRole } from "./types";
 
 /**
  * Demo workspace. Everything on screen is computed from this.
  * Bump SEED_VERSION when you change it so browsers drop their saved copy.
  */
-export const SEED_VERSION = 15;
+export const SEED_VERSION = 16;
 
 const roles = (r: Partial<Record<RaciRole, string | null>>): Record<RaciRole, string | null> => ({
   "Product Manager": null,
@@ -51,7 +51,24 @@ function item(projectId: string, prefix: string, type: ItemType, title: string, 
 }
 
 export function createSeed(): AppState {
-  return withReporting(createBase());
+  return withReporting(withAccess(createBase()));
+}
+
+/** Project assignments (user × role × scope) and what each client can see. */
+function withAccess(s: AppState): AppState {
+  const M: Record<string, Record<string, ProjectRole>> = {
+    "p-pnu": { "u-kareem": "Team Member", "u-lina": "Observer", "u-michael": "Observer", "u-jane": "Client" },
+    "p-cloudgate": { "u-fatima": "Project Manager", "u-kareem": "Team Member", "u-lina": "Team Member", "u-michael": "Observer", "u-jane": "Client" },
+    "p-go": { "u-fatima": "Project Manager", "u-kareem": "Team Member", "u-lina": "Team Member", "u-carlos": "Client" },
+    "p-tasama": { "u-lina": "Project Manager", "u-kareem": "Team Member" },
+    "p-mobile": { "u-kareem": "Project Manager", "u-lina": "Team Member" },
+    "p-beetline": { "u-kareem": "Project Manager" },
+  };
+  const projects = s.projects.map((p) => ({ ...p, members: M[p.id] ?? {} }));
+  // Clients see only what was published to them. Drafts and internal releases stay hidden.
+  const releases = s.releases.map((r) => ({ ...r, published: r.phase !== "Planning" }));
+  const milestones = s.milestones.map((m) => ({ ...m, published: true }));
+  return { ...s, projects, releases, milestones };
 }
 
 function createBase(): AppState {
@@ -155,15 +172,18 @@ function createBase(): AppState {
     reportPrefs: {},
     readNotificationsAt: null,
     users: [
-      { id: "u-rana", name: "John Doe", email: "john@opex.com.sa", password: "demo1234", tone: "purple", role: "Owner", title: "Head of PMO", department: "PMO", active: true },
-      { id: "u-ahmed", name: "Sara Adams", email: "sara.adams@opex.com.sa", password: "demo1234", tone: "orange", role: "Admin", title: "Delivery director", department: "Engineering", active: true },
-      { id: "u-fatima", name: "Layla Ahmed", email: "layla@opex.com.sa", password: "demo1234", tone: "pink", role: "Account manager", title: "Account manager", department: "Delivery", active: true },
-      { id: "u-kareem", name: "Raj Kumar", email: "raj@opex.com.sa", password: "demo1234", tone: "blue", role: "Project manager", title: "Engineering manager", department: "Engineering", active: true },
-      { id: "u-lina", name: "Emily Clark", email: "emily@opex.com.sa", password: "demo1234", tone: "green", role: "Member", title: "QA lead", department: "Quality", active: true },
+      { id: "u-rana", name: "John Doe", email: "john@opex.com.sa", password: "demo1234", tone: "purple", role: "Company Admin", title: "Head of PMO", department: "PMO", active: true, createdAt: "2026-01-05" },
+      { id: "u-ahmed", name: "Sara Adams", email: "sara.adams@opex.com.sa", password: "demo1234", tone: "orange", role: "Company Admin", title: "Delivery director", department: "Engineering", active: true, createdAt: "2026-01-05" },
+      { id: "u-fatima", name: "Layla Ahmed", email: "layla@opex.com.sa", password: "demo1234", tone: "pink", role: "Project Manager", title: "Client delivery lead", department: "Delivery", active: true, portfolioClientIds: ["c-nitc", "c-go"], createdAt: "2026-01-12" },
+      { id: "u-kareem", name: "Raj Kumar", email: "raj@opex.com.sa", password: "demo1234", tone: "blue", role: "Project Manager", title: "Engineering manager", department: "Engineering", active: true, createdAt: "2026-01-20" },
+      { id: "u-lina", name: "Emily Clark", email: "emily@opex.com.sa", password: "demo1234", tone: "green", role: "Team Member", title: "QA lead", department: "Quality", active: true, createdAt: "2026-02-02" },
+      { id: "u-michael", name: "Michael Brown", email: "michael@opex.com.sa", password: "demo1234", tone: "gray", role: "Observer", title: "Finance partner", department: "Finance", active: true, createdAt: "2026-06-15" },
+      { id: "u-jane", name: "Jane Smith", email: "jane.smith@nitc.example", password: "demo1234", tone: "yellow", role: "Client", title: "Programme director, NITC", department: "NITC", active: true, clientId: "c-nitc", createdAt: "2026-06-01" },
+      { id: "u-carlos", name: "Carlos Diaz", email: "carlos@gotelecom.example", password: "demo1234", tone: "red", role: "Client", title: "Integration manager, GO Telecom", department: "GO Telecom", active: true, clientId: "c-go", createdAt: "2026-09-10" },
     ],
     clients: [
       { id: "c-nitc", name: "NITC / PNU", contactName: "Jane Smith", contactEmail: "jane.smith@nitc.example", industry: "Government", accountManagerId: "u-fatima", portal: { enabled: true, issuedAt: "2026-06-01", lastSeen: "2026-12-08T10:20:00Z", share: { progress: true, uat: true, requirements: true, reports: true, decisions: true, requests: true } } },
-      { id: "c-go", name: "GO Telecom", contactName: "", contactEmail: "", industry: "Telecom", accountManagerId: "u-fatima", portal: { enabled: false, issuedAt: null } },
+      { id: "c-go", name: "GO Telecom", contactName: "Carlos Diaz", contactEmail: "carlos@gotelecom.example", industry: "Telecom", accountManagerId: "u-fatima", portal: { enabled: true, issuedAt: "2026-09-10", share: { progress: true, uat: true, requirements: true, reports: true, decisions: false, requests: true } } },
       { id: "c-tasama", name: "TASAMA", contactName: "Procurement office", contactEmail: "pmo@tasama.example", industry: "Technology", accountManagerId: "u-rana", portal: { enabled: false, issuedAt: null } },
       { id: "c-yotta", name: "Yotta", contactName: "Delivery team", contactEmail: "delivery@yotta.example", industry: "Education", accountManagerId: null, portal: { enabled: false, issuedAt: null } },
       { id: "c-beetline", name: "Beetline", contactName: "Operations", contactEmail: "ops@beetline.example", industry: "Logistics", accountManagerId: null, portal: { enabled: false, issuedAt: null } },
@@ -174,6 +194,7 @@ function createBase(): AppState {
         id: pnu, name: "PNU Cloud", letter: "P", tone: "purple", clientId: "c-nitc", leadId: "u-rana", status: "Active", createdAt: "2026-01-10", startVersion: "0.9.0",
         description: "Self-service private cloud for Princess Nourah University faculties and research groups.",
         vision: "Every faculty and research group at PNU gets the computing it needs in minutes, not weeks, with spend and compliance visible to the university at all times.",
+        members: {},
         roles: roles({ "Product Manager": "u-rana", "Product Owner": "u-rana", "Tech Lead": "u-rana", "QA Lead": "u-rana", "DevOps Lead": "u-rana" }),
         github: gh("opex/pnu-cloud", "PNU", true),
         resources: [
@@ -190,6 +211,7 @@ function createBase(): AppState {
         id: cg, name: "CloudGate Platform", letter: "C", tone: "blue", clientId: "c-nitc", leadId: "u-fatima", status: "Active", createdAt: "2026-03-02", startVersion: "0.9.0",
         description: "Cloud marketplace and billing gateway for government entities.",
         vision: "Government entities buy approved cloud services in one place, with billing they can audit.",
+        members: {},
         roles: roles({ "Product Manager": "u-rana", "Product Owner": "u-fatima", "Tech Lead": "u-kareem", "QA Lead": "u-lina", "DevOps Lead": "u-ahmed" }),
         github: gh("opex/cloudgate", "CG", true),
         resources: [{ id: "rs4", kind: "Brief", label: "CloudGate overview", url: "https://docs.example.com/cloudgate" }],
@@ -198,24 +220,28 @@ function createBase(): AppState {
       {
         id: go, name: "GO Telecom Integration", letter: "G", tone: "orange", clientId: "c-go", leadId: "u-rana", status: "Active", createdAt: "2026-02-14", startVersion: "1.0.0",
         description: "Connects GO Telecom provisioning systems to the customer portal.", vision: "",
+        members: {},
         roles: roles({ "Product Manager": "u-rana", "Product Owner": "u-fatima", "Tech Lead": "u-kareem", "QA Lead": "u-lina" }),
         github: gh("", "GO", false), resources: [], environments: [],
       },
       {
         id: ts, name: "TASAMA Multi-Cloud", letter: "T", tone: "green", clientId: "c-tasama", leadId: "u-lina", status: "Active", createdAt: "2026-04-01", startVersion: "1.0.0",
         description: "One view of spend and usage across AWS, Azure and local providers.", vision: "",
+        members: {},
         roles: roles({ "Product Manager": "u-lina", "Product Owner": "u-lina", "Tech Lead": "u-kareem", "QA Lead": "u-rana", "DevOps Lead": "u-ahmed" }),
         github: gh("", "TS", false), resources: [], environments: [],
       },
       {
         id: mob, name: "PNU Mobile App", letter: "M", tone: "yellow", clientId: "c-yotta", leadId: "u-kareem", status: "Active", createdAt: "2026-08-20", startVersion: "0.1.0",
         description: "Student companion app.", vision: "",
+        members: {},
         roles: roles({ "Product Manager": "u-kareem", "Tech Lead": "u-kareem" }),
         github: gh("", "MOB", false), resources: [], environments: [],
       },
       {
         id: bt, name: "Beetline System", letter: "B", tone: "gray", clientId: "c-beetline", leadId: "u-lina", status: "On hold", createdAt: "2026-07-01", startVersion: "1.0.0",
         description: "Order and dispatch system.", vision: "",
+        members: {},
         roles: roles({}), github: gh("", "BT", false), resources: [], environments: [],
       },
     ],
@@ -315,7 +341,7 @@ function createBase(): AppState {
     ],
     rules: [
       { id: "ru1", trigger: "Approval waits more than 2 days", action: "Notify a role", target: "Gate owner", enabled: true },
-      { id: "ru2", trigger: "Item enters Blocked", action: "Flag in the daily briefing", target: "Project manager", enabled: false },
+      { id: "ru2", trigger: "Item enters Blocked", action: "Flag in the daily briefing", target: "Project Manager", enabled: false },
       { id: "ru3", trigger: "Task goes overdue", action: "Notify a role", target: "Item owner", enabled: false },
     ],
     integrations: {
