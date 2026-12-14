@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { CircleGauge, Columns3, Eye, Gavel, LayoutList, List, ListTodo, Plus, Rocket, Settings2, ShieldAlert, Target, UsersRound, Waypoints, Map as MapIcon, Landmark } from "lucide-react";
+import { CircleGauge, Columns3, Eye, Gavel, Presentation, LayoutList, List, ListTodo, Plus, Rocket, Settings2, ShieldAlert, Target, UsersRound, Waypoints, Map as MapIcon, Landmark } from "lucide-react";
 import { Page } from "@/components/shell";
 import { Avatar, Button, Chip, cx, EmptyState, Kbd, ProjectIcon, Segmented, Select, StatusTag, Tabs, Tag, type TabDef } from "@/components/ui";
 import { ItemDrawer } from "@/components/item-drawer";
@@ -14,6 +14,7 @@ import { StrategyTab } from "@/components/project/strategy";
 import { BacklogTab } from "@/components/project/backlog";
 import { ReleasesTab } from "@/components/project/releases";
 import { PeopleTab, RaidTab, RoadmapTab, SetupTab } from "@/components/project/tabs-more";
+import { DemosTab } from "@/components/project/demos";
 import { useMe, useStore } from "@/lib/store";
 import { formatDate } from "@/lib/dates";
 import { byId, canContribute, canManage, healthTone, nextRelease, projectAccess, projectStats, releaseDaysLate } from "@/lib/selectors";
@@ -28,7 +29,7 @@ const LEGACY: Record<string, [TabId, string]> = {
   raid: ["governance", "raid"], decisions: ["governance", "decisions"],
   people: ["team", "people"], setup: ["team", "setup"],
 };
-const VIEWS: Record<string, string[]> = { plan: ["strategy", "roadmap"], work: ["list", "board"], governance: ["raid", "decisions"], team: ["people", "setup"] };
+const VIEWS: Record<string, string[]> = { plan: ["strategy", "roadmap"], work: ["list", "board"], releases: ["list", "demos"], governance: ["raid", "decisions"], team: ["people", "setup"] };
 
 function ProjectView() {
   const { id } = useParams<{ id: string }>();
@@ -96,6 +97,7 @@ function ProjectView() {
   const sub: Record<string, { id: string; label: React.ReactNode }[]> = {
     plan: [{ id: "strategy", label: <><Target size={14} /> Strategy</> }, { id: "roadmap", label: <><Waypoints size={14} /> Roadmap</> }],
     work: [{ id: "list", label: <><List size={14} /> List</> }, { id: "board", label: <><Columns3 size={14} /> Board</> }],
+    releases: [{ id: "list", label: <><Rocket size={14} /> Releases</> }, { id: "demos", label: <><Presentation size={14} /> Demos{state.demos.filter((d) => d.projectId === project.id && d.status === "Requested").length ? ` · ${state.demos.filter((d) => d.projectId === project.id && d.status === "Requested").length} waiting` : ""}</> }],
     governance: [{ id: "raid", label: <><ShieldAlert size={14} /> Risks · RAID {st.openRaid.length}</> }, { id: "decisions", label: <><Gavel size={14} /> Decisions {state.decisions.filter((d) => d.projectId === project.id && !d.supersededBy).length}</> }],
     team: [{ id: "people", label: <><UsersRound size={14} /> People & roles</> }, { id: "setup", label: <><Settings2 size={14} /> Setup</> }],
   };
@@ -158,7 +160,8 @@ function ProjectView() {
         {tab === "plan" && view === "roadmap" && <RoadmapTab project={project} />}
         {tab === "work" && view === "list" && <BacklogTab key={search.get("status") ?? ""} project={project} openItem={openItem} initial={search.get("status") ? { status: search.get("status")! } : undefined} />}
         {tab === "work" && view === "board" && <BoardTab projectId={project.id} openItem={openItem} />}
-        {tab === "releases" && <ReleasesTab project={project} selected={search.get("release")} onSelect={(r) => setQuery({ release: r })} openItem={openItem} />}
+        {tab === "releases" && view === "demos" && <DemosTab project={project} focusId={search.get("demo")} />}
+        {tab === "releases" && view === "list" && <ReleasesTab project={project} selected={search.get("release")} onSelect={(r) => setQuery({ release: r })} openItem={openItem} />}
         {tab === "governance" && view === "raid" && <RaidTab project={project} />}
         {tab === "governance" && view === "decisions" && <DecisionLog projectId={project.id} focusId={search.get("decision")} />}
         {tab === "team" && view === "people" && <PeopleTab project={project} />}

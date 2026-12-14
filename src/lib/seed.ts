@@ -6,7 +6,7 @@ import type { AppState, BacklogItem, ItemPhase, ItemStatus, ItemType, Priority, 
  * Demo workspace. Everything on screen is computed from this.
  * Bump SEED_VERSION when you change it so browsers drop their saved copy.
  */
-export const SEED_VERSION = 16;
+export const SEED_VERSION = 17;
 
 const roles = (r: Partial<Record<RaciRole, string | null>>): Record<RaciRole, string | null> => ({
   "Product Manager": null,
@@ -68,7 +68,15 @@ function withAccess(s: AppState): AppState {
   // Clients see only what was published to them. Drafts and internal releases stay hidden.
   const releases = s.releases.map((r) => ({ ...r, published: r.phase !== "Planning" }));
   const milestones = s.milestones.map((m) => ({ ...m, published: true }));
-  return { ...s, projects, releases, milestones };
+  // Demo requests from clients, at different stages.
+  const day = (n: number, hh: string) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.toISOString().slice(0, 10)}T${hh}`; };
+  const cgItems = s.items.filter((i) => i.releaseId === "r-cg-090").map((i) => i.id);
+  const demos: AppState["demos"] = [
+    { id: "dm1", projectId: "p-cloudgate", requestedBy: "u-jane", createdAt: day(-1, "09:30"), scope: "Walk us through the marketplace catalogue and vendor onboarding before we start UAT, so our procurement team knows what to test.", releaseId: "r-cg-090", itemIds: cgItems, slots: [day(2, "10:00"), day(3, "13:00")], durationMin: 60, format: "Online", status: "Requested", scheduledAt: null, proposedAt: null, link: "", history: [{ at: day(-1, "09:30"), by: "u-jane", text: "Requested a demo" }] },
+    { id: "dm2", projectId: "p-pnu", requestedBy: "u-jane", createdAt: day(-6, "11:00"), scope: "Show the self-service request flow and the spend dashboard to the faculty deans.", releaseId: "r-pnu-100", itemIds: [], slots: [day(1, "11:00")], durationMin: 90, format: "On site", status: "Scheduled", scheduledAt: day(1, "11:00"), proposedAt: null, link: "", history: [{ at: day(-6, "11:00"), by: "u-jane", text: "Requested a demo" }, { at: day(-5, "15:20"), by: "u-rana", text: "Confirmed for the requested time" }] },
+    { id: "dm3", projectId: "p-go", requestedBy: "u-carlos", createdAt: day(-2, "08:15"), scope: "Provisioning connector end to end with a test subscriber.", releaseId: "r-go-100", itemIds: [], slots: [day(1, "09:00"), day(1, "15:00")], durationMin: 30, format: "Online", status: "New time proposed", scheduledAt: null, proposedAt: day(4, "10:30"), link: "", history: [{ at: day(-2, "08:15"), by: "u-carlos", text: "Requested a demo" }, { at: day(-1, "12:00"), by: "u-fatima", text: "Proposed a new time: the sandbox is down until Thursday" }] },
+  ];
+  return { ...s, projects, releases, milestones, demos };
 }
 
 function createBase(): AppState {
@@ -171,6 +179,7 @@ function createBase(): AppState {
     reportSnapshots: [],
     reportPrefs: {},
     readNotificationsAt: null,
+    demos: [],
     users: [
       { id: "u-rana", name: "John Doe", email: "john@opex.com.sa", password: "demo1234", tone: "purple", role: "Company Admin", title: "Head of PMO", department: "PMO", active: true, createdAt: "2026-01-05" },
       { id: "u-ahmed", name: "Sara Adams", email: "sara.adams@opex.com.sa", password: "demo1234", tone: "orange", role: "Company Admin", title: "Delivery director", department: "Engineering", active: true, createdAt: "2026-01-05" },

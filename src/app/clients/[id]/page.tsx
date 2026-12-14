@@ -97,9 +97,10 @@ const SHARE: { id: keyof PortalShare; label: string; hint: string }[] = [
   { id: "uat", label: "Release approval", hint: "Approve a release or ask for changes. This is the client's one approval gate." },
   { id: "requirements", label: "Requirement validation", hint: "Confirm requirements and acceptance criteria" },
   { id: "reports", label: "Reports", hint: "Reports sent to a client audience" },
+  { id: "demos", label: "Demos", hint: "Ask for a demo, pick times; the project manager confirms or proposes another" },
   { id: "requests", label: "Requests", hint: "Raise requests that land in the backlog" },
 ];
-const ALL_ON: PortalShare = { progress: true, uat: true, requirements: true, reports: true, decisions: false, requests: true };
+const ALL_ON: PortalShare = { progress: true, uat: true, requirements: true, reports: true, decisions: false, requests: true, demos: true };
 
 function PortalSetup({ client, canEdit }: { client: Client; canEdit: boolean }) {
   const { state, actions, toast } = useStore();
@@ -143,7 +144,7 @@ function PortalSetup({ client, canEdit }: { client: Client; canEdit: boolean }) 
                 {SHARE.map((x) => (
                   <li key={x.id}>
                     <label className="flex cursor-pointer items-start gap-2.5 rounded px-2 py-1.5 hover:bg-hover">
-                      <input type="checkbox" disabled={!canEdit} checked={share[x.id]} onChange={(e) => setPortal({ share: { ...share, [x.id]: e.target.checked } })} className="mt-0.5 accent-[var(--accent)]" />
+                      <input type="checkbox" disabled={!canEdit} checked={share[x.id] ?? true} onChange={(e) => setPortal({ share: { ...share, [x.id]: e.target.checked } })} className="mt-0.5 accent-[var(--accent)]" />
                       <span><span className="block text-[13px] font-medium">{x.label}</span><span className="block text-xs text-muted">{x.hint}</span></span>
                     </label>
                   </li>
@@ -164,7 +165,7 @@ function PortalSetup({ client, canEdit }: { client: Client; canEdit: boolean }) 
 function PortalPreview({ client, share, on }: { client: Client; share: PortalShare; on: boolean }) {
   const { state } = useStore();
   const projects = state.projects.filter((p) => p.clientId === client.id);
-  const tabs = SHARE.filter((x) => share[x.id]).map((x) => ({ progress: "Progress", uat: "Release approval", requirements: "To validate", reports: "Reports", decisions: "", requests: "Requests" })[x.id]);
+  const tabs = SHARE.filter((x) => share[x.id] ?? true).map((x) => ({ progress: "Progress", uat: "Release approval", requirements: "To validate", reports: "Reports", decisions: "", requests: "Requests", demos: "Demos" })[x.id]);
   return (
     <figure className={cx("flex flex-col gap-2", !on && "opacity-60")}>
       <figcaption className="flex items-center gap-1.5 text-[13px] font-medium text-muted"><Eye size={14} /> What your client sees</figcaption>

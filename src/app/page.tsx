@@ -36,7 +36,7 @@ export default function HomePage() {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
   const longDate = parseISO(today).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
-  const tone = (k: NeedKind) => (k === "Approval" ? "purple" : k === "Blocked" ? "red" : "orange");
+  const tone = (k: NeedKind) => (k === "Approval" ? "purple" : k === "Demo" ? "blue" : k === "Blocked" ? "red" : "orange");
 
   return (
     <Page crumbs={[{ label: "Home" }]}>
@@ -44,7 +44,7 @@ export default function HomePage() {
         <div className="mb-1.5 text-[13px] text-muted">{longDate}</div>
         <h1 className="text-[30px] font-bold leading-tight tracking-[-0.02em] sm:text-[34px]">{greeting}, {me.name.split(" ")[0]}</h1>
         <p className="mt-1.5 text-[15px] text-muted">
-          {needs.length === 0 ? "You're clear. Nothing needs you right now." : `${needs.length} things need you: ${count("Approval")} ${count("Approval") === 1 ? "approval" : "approvals"}, ${count("Blocked")} blocked, ${count("Overdue")} overdue.`}
+          {needs.length === 0 ? "You're clear. Nothing needs you right now." : `${needs.length} things need you: ${count("Approval")} ${count("Approval") === 1 ? "approval" : "approvals"}${count("Demo") ? `, ${count("Demo")} demo request${count("Demo") === 1 ? "" : "s"}` : ""}, ${count("Blocked")} blocked, ${count("Overdue")} overdue.`}
         </p>
       </div>
 
@@ -97,7 +97,7 @@ export default function HomePage() {
             className="border-b-0"
             value={filter}
             onChange={(v) => { setFilter(v); setShowAll(false); }}
-            tabs={[{ id: "all", label: "All", count: needs.length }, { id: "Approval", label: "Approvals", count: count("Approval") }, { id: "Blocked", label: "Blocked", count: count("Blocked") }, { id: "Overdue", label: "Overdue", count: count("Overdue") }]}
+            tabs={[{ id: "all", label: "All", count: needs.length }, { id: "Approval", label: "Approvals", count: count("Approval") }, ...(count("Demo") ? [{ id: "Demo" as const, label: "Demos", count: count("Demo") }] : []), { id: "Blocked", label: "Blocked", count: count("Blocked") }, { id: "Overdue", label: "Overdue", count: count("Overdue") }]}
           />
         </div>
         {filtered.length === 0 ? (
@@ -123,7 +123,7 @@ export default function HomePage() {
                     {n.releaseId && n.ready ? (
                       <ConfirmButton size="sm" variant="primary" title={`Approve ${n.title}?`} body="Every readiness check has passed. Your approval is recorded as a decision with today's date and can be superseded later, but not edited." confirm="Approve" onConfirm={() => actions.approveGate(n.releaseId!)}>Approve</ConfirmButton>
                     ) : (
-                      <Link href={n.href} className="press inline-flex h-7 items-center rounded-md border border-line px-2.5 text-xs font-medium hover:bg-hover">{n.kind === "Approval" ? "Review" : "Open"}</Link>
+                      <Link href={n.href} className="press inline-flex h-7 items-center rounded-md border border-line px-2.5 text-xs font-medium hover:bg-hover">{n.kind === "Approval" || n.kind === "Demo" ? "Review" : "Open"}</Link>
                     )}
                   </div>
                 </li>

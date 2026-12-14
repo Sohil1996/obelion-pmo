@@ -310,7 +310,7 @@ export function healthTone(h: number) {
 
 /* ── Needs you ────────────────────────────────── */
 
-export type NeedKind = "Approval" | "Blocked" | "Overdue";
+export type NeedKind = "Approval" | "Demo" | "Blocked" | "Overdue";
 export interface Need {
   key: string;
   kind: NeedKind;
@@ -327,6 +327,16 @@ export interface Need {
 
 export function needsYou(s: AppState, userId: string, today = todayISO()): Need[] {
   const out: Need[] = [];
+  // Demo requests waiting for the project's manager.
+  for (const d of s.demos ?? []) {
+    if (d.status !== "Requested") continue;
+    const p = s.projects.find((x) => x.id === d.projectId);
+    if (!p || !canManage(projectAccess(s, userId, p))) continue;
+    if (projectAccess(s, userId, p) === "Company Admin" && p.leadId !== userId && Object.values(p.members ?? {}).includes("Project Manager")) continue;
+    const who = s.users.find((u) => u.id === d.requestedBy)?.name ?? "The client";
+    const days = daysBetween(d.createdAt.slice(0, 10), today);
+    out.push({ key: `demo-${d.id}`, kind: "Demo", title: `Demo requested by ${who}`, subtitle: `${d.durationMin} min · ${d.format} · ${d.slots.length} preferred time${d.slots.length === 1 ? "" : "s"}`, projectId: d.projectId, since: days ? `Waiting ${days} day${days === 1 ? "" : "s"}` : "Today", sortDays: days + 5_000, href: `/projects/${d.projectId}?tab=releases&view=demos&demo=${d.id}` });
+  }
   for (const r of s.releases) {
     if (!r.gate) continue;
     const k = gateKeeper(s, r);
@@ -477,6 +487,7 @@ export function scopeState(s: AppState, userId: string): AppState {
     decisions: s.decisions.filter(inScope),
     tasks: s.tasks.filter((t) => !t.projectId || ids.has(t.projectId)),
     activity: s.activity.filter(inScope),
+    demos: s.demos.filter((d) => ids.has(d.projectId)),
     sentReports: s.sentReports.filter((r) => (r.frozen ? r.frozen.projects.every((p) => ids.has(p.id)) : r.scope.kind !== "project" || ids.has(r.scope.id))),
   };
 }

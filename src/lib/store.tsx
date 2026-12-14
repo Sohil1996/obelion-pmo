@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createSeed, SEED_VERSION } from "./seed";
 import { todayISO } from "./dates";
+import { fmtSlot } from "./demo";
 import { reportActions } from "./report-actions";
 import { approvalBlock, byId, canContribute, canManage, decisionAudience, gateChecks, gateKeeper, isWorkspaceAdmin, nextReleasePhase, nextVersion, projectAccess, scopeState } from "./selectors";
 import {
@@ -10,6 +11,7 @@ import {
   ITEM_PHASES,
   RELEASE_PHASES,
   type AppState,
+  type DemoRequest,
   type ProjectRole,
   type SystemRole,
   type BacklogItem,
@@ -625,6 +627,84 @@ function useAppStore() {
       },
 
       /* ── Team ── */
+      /* ── Demo requests ── */
+      /** A client asks for a demo. Returns an error, or null. */
+      requestDemo(d: { projectId: string; scope: string; releaseId: string | null; itemIds: string[]; slots: string[]; durationMin: number; format: DemoRequest["format"] }, previewOnly = false): string | null {
+        const st0 = s();
+        const u = byId(st0.users, me());
+        const p = byId(st0.projects, d.projectId);
+        if (!u || !p || projectAccess(st0, u.id, p) !== "Client") return "You can only request demos for your own projects.";
+        if (!d.scope.trim()) return "Say what you'd like to see.";
+        const slots = [...new Set(d.slots.filter(Boolean))].sort();
+        if (!slots.length) return "Pick at least one time that suits you.";
+        if (slots.some((x) => new Date(x) <= new Date())) return "Pick times in the future.";
+        if (previewOnly) return null;
+        const now = new Date().toISOString();
+        mutate((st) => ({ ...st, demos: [...st.demos, { id: uid("dm"), projectId: p.id, requestedBy: u.id, createdAt: now, scope: d.scope.trim(), releaseId: d.releaseId, itemIds: d.itemIds, slots, durationMin: d.durationMin, format: d.format, status: "Requested", scheduledAt: null, proposedAt: null, link: "", history: [{ at: now, by: u.id, text: "Requested a demo" }] }] }), { text: `requested a demo of ${p.name}`, projectId: p.id, actorId: u.id });
+        toast("Demo requested · the project manager will confirm a time", { tone: "success" });
+        return null;
+      },
+      /** Project manager: confirm one of the client's times, or the time the client accepted. */
+      scheduleDemo(id: string, at: string, link: string, note = ""): string | null {
+        const st0 = s();
+        const d = byId(st0.demos, id);
+        const p = d && byId(st0.projects, d.projectId);
+        if (!d || !p) return "Not found.";
+        if (!canManage(projectAccess(st0, me(), p))) return "Only the project's manager can schedule demos.";
+        if (new Date(at) <= new Date()) return "That time has passed. Propose a new one.";
+        mutate((st) => ({ ...st, demos: patch(st.demos, id, { status: "Scheduled", scheduledAt: at, proposedAt: null, link: link.trim(), history: [...d.history, { at: new Date().toISOString(), by: st.currentUserId, text: `Confirmed for ${fmtSlot(at)}${note ? `: ${note}` : ""}` }] }) }), { text: `confirmed a demo of ${p.name} for ${fmtSlot(at)}`, projectId: p.id });
+        toast(`Demo confirmed for ${fmtSlot(at)} · the client sees it in their portal`, { tone: "success" });
+        return null;
+      },
+      /** Project manager proposes a different time, with a reason. */
+      proposeDemoTime(id: string, at: string, note: string): string | null {
+        const st0 = s();
+        const d = byId(st0.demos, id);
+        const p = d && byId(st0.projects, d.projectId);
+        if (!d || !p) return "Not found.";
+        if (!canManage(projectAccess(st0, me(), p))) return "Only the project's manager can reschedule demos.";
+        if (!at || new Date(at) <= new Date()) return "Pick a time in the future.";
+        if (!note.trim()) return "Tell the client why, in a line.";
+        mutate((st) => ({ ...st, demos: patch(st.demos, id, { status: "New time proposed", proposedAt: at, scheduledAt: null, history: [...d.history, { at: new Date().toISOString(), by: st.currentUserId, text: `Proposed ${fmtSlot(at)}: ${note.trim()}` }] }) }), { text: `proposed a new time for the ${p.name} demo`, projectId: p.id });
+        toast("New time sent to the client");
+        return null;
+      },
+      /** Client accepts the proposed time, or suggests other times. */
+      answerDemo(id: string, accept: boolean, slots: string[] = []): string | null {
+        const st0 = s();
+        const d = byId(st0.demos, id);
+        if (!d || d.requestedBy !== me()) return "Not found.";
+        if (accept) {
+          if (!d.proposedAt) return "There's no new time to accept.";
+          const at = d.proposedAt;
+          mutate((st) => ({ ...st, demos: patch(st.demos, id, { status: "Scheduled", scheduledAt: at, proposedAt: null, history: [...d.history, { at: new Date().toISOString(), by: st.currentUserId, text: `Accepted ${fmtSlot(at)}` }] }) }), { text: `accepted the demo time ${fmtSlot(at)}`, projectId: d.projectId, actorId: me() });
+          toast(`Booked for ${fmtSlot(at)}`, { tone: "success" });
+          return null;
+        }
+        const ok = [...new Set(slots.filter(Boolean))].sort();
+        if (!ok.length) return "Pick at least one time that suits you.";
+        if (ok.some((x) => new Date(x) <= new Date())) return "Pick times in the future.";
+        mutate((st) => ({ ...st, demos: patch(st.demos, id, { status: "Requested", slots: ok, proposedAt: null, history: [...d.history, { at: new Date().toISOString(), by: st.currentUserId, text: `Suggested other times: ${ok.map(fmtSlot).join(", ")}` }] }) }), { text: "suggested other demo times", projectId: d.projectId, actorId: me() });
+        toast("New times sent to the project manager");
+        return null;
+      },
+      cancelDemo(id: string, reason = "") {
+        const st0 = s();
+        const d = byId(st0.demos, id);
+        const p = d && byId(st0.projects, d.projectId);
+        if (!d || !p) return;
+        const isClient = d.requestedBy === me();
+        if (!isClient && !canManage(projectAccess(st0, me(), p))) return;
+        mutate((st) => ({ ...st, demos: patch(st.demos, id, { status: "Cancelled", history: [...d.history, { at: new Date().toISOString(), by: st.currentUserId, text: `Cancelled${reason ? `: ${reason}` : ""}` }] }) }), { text: `cancelled the ${p.name} demo`, projectId: p.id, actorId: me() });
+        toast("Demo cancelled");
+      },
+      completeDemo(id: string, note = "") {
+        const d = byId(s().demos, id);
+        if (!d) return;
+        mutate((st) => ({ ...st, demos: patch(st.demos, id, { status: "Done", history: [...d.history, { at: new Date().toISOString(), by: st.currentUserId, text: `Held${note ? `: ${note}` : ""}` }] }) }), { text: "marked a demo as held", projectId: d.projectId });
+        toast("Marked as held");
+      },
+
       /* ── Users and access (Company Admin) ── */
       /** Create an active account with its role and access in one step. Returns an error message, or null. */
       createUser(d: { name: string; email: string; password: string; role: SystemRole; title?: string; access: Record<string, ProjectRole>; portfolioClientIds?: string[]; clientId?: string | null }): string | null {

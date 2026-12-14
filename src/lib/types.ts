@@ -98,7 +98,33 @@ export interface Client {
   portal: { enabled: boolean; issuedAt: string | null; share?: PortalShare; lastSeen?: string | null };
 }
 
+/** A client asks the project team to demonstrate something. The project manager confirms a time or proposes another. */
+export type DemoStatus = "Requested" | "New time proposed" | "Scheduled" | "Done" | "Cancelled";
+export interface DemoRequest {
+  id: string;
+  projectId: string;
+  /** The client user who asked. */
+  requestedBy: string;
+  createdAt: string;
+  /** What they want to see. */
+  scope: string;
+  releaseId: string | null;
+  itemIds: string[];
+  /** Up to three preferred start times, local "YYYY-MM-DDTHH:mm". */
+  slots: string[];
+  durationMin: number;
+  format: "Online" | "On site";
+  status: DemoStatus;
+  /** Agreed time once scheduled. */
+  scheduledAt: string | null;
+  /** A time the project manager proposed instead. */
+  proposedAt: string | null;
+  link: string;
+  history: { at: string; by: string; text: string }[];
+}
+
 export interface PortalShare {
+  demos?: boolean;
   progress: boolean;
   uat: boolean;
   requirements: boolean;
@@ -406,6 +432,7 @@ export interface AppState {
   integrations: Integrations;
   activity: Activity[];
   readNotificationsAt: string | null;
+  demos: DemoRequest[];
   /* Reporting */
   portfolios: import("./report-types").Portfolio[];
   reportSettings: import("./report-types").ReportSettings;

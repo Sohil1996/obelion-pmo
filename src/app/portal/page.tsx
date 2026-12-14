@@ -2,14 +2,15 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Check, CheckCircle2, ClipboardCheck, FileText, Gavel, ListChecks, LogOut, MessageSquarePlus, Rocket, ShieldCheck, X } from "lucide-react";
+import { ArrowLeft, CalendarCheck, Check, CheckCircle2, Presentation, ClipboardCheck, FileText, Gavel, ListChecks, LogOut, MessageSquarePlus, Rocket, ShieldCheck, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import type { SentReport } from "@/lib/report-types";
 import { SentReportView } from "@/components/reports/sent-view";
 import { formatDate } from "@/lib/dates";
 import { byId, clientProjectIds, isItemDone, isShipped, isValidated } from "@/lib/selectors";
 import { RELEASE_PHASES, type BacklogItem, type Client } from "@/lib/types";
-import { Button, Field, Input, Logo, ProjectIcon, StatusTag, Tabs, Tag, Textarea, cx } from "@/components/ui";
+import { Button, Field, Input, Logo, Modal, ProjectIcon, StatusTag, Tabs, Tag, Textarea, cx } from "@/components/ui";
+import { DEMO_TONE, fmtSlot, nextSlot } from "@/lib/demo";
 
 export default function PortalPage() {
   return (
@@ -62,7 +63,7 @@ function NoAccess({ title, body, onSignOut }: { title: string; body: string; onS
 
 /* ── Signed in ──────────────────────────────────────────────────── */
 
-type Section = "overview" | "approvals" | "validate" | "reports" | "requests" | "history";
+type Section = "overview" | "approvals" | "validate" | "reports" | "demos" | "requests" | "history";
 
 function PortalHome({ client, viewerName, viewerId, projectIds, onSignOut, preview }: { client: Client; viewerName: string; viewerId: string | null; projectIds: Set<string>; onSignOut: () => void; preview: boolean }) {
   const { fullState: state } = useStore();
@@ -83,6 +84,7 @@ function PortalHome({ client, viewerName, viewerId, projectIds, onSignOut, previ
     ["approvals", "Release approval", share.uat, waiting],
     ["validate", "To validate", share.requirements, toValidate.length],
     ["reports", "Reports", share.reports, 0],
+    ["demos", "Demos", share.demos ?? true, state.demos.filter((d) => pids.has(d.projectId) && d.status === "New time proposed" && d.requestedBy === viewerId).length],
     ["requests", "Requests", share.requests, 0],
     ["history", "Your history", true, 0],
   ] as const).filter((s) => s[2]);
@@ -117,6 +119,7 @@ function PortalHome({ client, viewerName, viewerId, projectIds, onSignOut, previ
               {sec === "approvals" && <SignOffs client={client} releases={uat} viewerName={viewerName} viewerId={viewerId} preview={preview} />}
               {sec === "validate" && <Validate client={client} items={toValidate} viewerName={viewerName} preview={preview} />}
               {sec === "reports" && <Reports reports={reports} />}
+              {sec === "demos" && <Demos projectIds={projects.map((p) => p.id)} viewerId={viewerId} preview={preview} />}
               {sec === "requests" && <Requests client={client} projectIds={projects.map((p) => p.id)} viewerName={viewerName} preview={preview} />}
               {sec === "history" && <History projectIds={pids} viewerId={viewerId} viewerName={viewerName} />}
             </div>
@@ -189,6 +192,119 @@ function Overview({ projectIds, onGo }: { projectIds: string[]; onGo: (s: Sectio
         );
       })}
     </div>
+  );
+}
+
+function Demos({ projectIds, viewerId, preview }: { projectIds: string[]; viewerId: string | null; preview: boolean }) {
+  const { fullState: state, actions } = useStore();
+  const [open, setOpen] = useState(false);
+  const mine = state.demos.filter((d) => projectIds.includes(d.projectId) && d.requestedBy === viewerId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const upcoming = mine.filter((d) => d.status !== "Done" && d.status !== "Cancelled");
+  const past = mine.filter((d) => d.status === "Done" || d.status === "Cancelled");
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="flex-1 text-[13px] text-muted">Ask the team to show you something: a release, a few features, or the whole product. Pick times that suit you; the project manager confirms one or proposes another.</p>
+        <Button variant="primary" onClick={() => setOpen(true)} disabled={preview}><Presentation size={14} /> Request a demo</Button>
+      </div>
+      {upcoming.length === 0 && past.length === 0 && <Empty icon={<Presentation size={22} />} title="No demos yet" body="Request one and it shows up here with its status." />}
+      {upcoming.length > 0 && <ul className="flex flex-col gap-3">{upcoming.map((d) => <DemoCard key={d.id} d={d} preview={preview} />)}</ul>}
+      {past.length > 0 && (
+        <details className="rounded-xl border border-line">
+          <summary className="cursor-pointer px-4 py-3 text-sm font-medium">Past and cancelled · {past.length}</summary>
+          <ul className="flex flex-col gap-3 border-t border-line p-3">{past.map((d) => <DemoCard key={d.id} d={d} preview={preview} />)}</ul>
+        </details>
+      )}
+      {open && <DemoRequestForm projectIds={projectIds} onClose={() => setOpen(false)} onSubmit={(f) => actions.requestDemo(f)} />}
+    </div>
+  );
+}
+
+function DemoCard({ d, preview }: { d: import("@/lib/types").DemoRequest; preview: boolean }) {
+  const { fullState: state, actions } = useStore();
+  const p = byId(state.projects, d.projectId)!;
+  const r = byId(state.releases, d.releaseId);
+  const [other, setOther] = useState<string[] | null>(null);
+  const [err, setErr] = useState("");
+  const last = d.history[d.history.length - 1];
+  return (
+    <li className="rounded-xl border border-line p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <ProjectIcon letter={p.letter} tone={p.tone} size={20} />
+        <span className="font-semibold">{p.name}{r ? ` · v${r.version} ${r.name}` : ""}</span>
+        <Tag tone={DEMO_TONE[d.status]}>{d.status === "Requested" ? "Waiting for confirmation" : d.status}</Tag>
+        <span className="flex-1" />
+        <span className="text-[13px] text-muted">{d.durationMin} min · {d.format}</span>
+      </div>
+      <p className="mt-2 text-sm">{d.scope}</p>
+      {d.status === "Scheduled" && d.scheduledAt && (
+        <p className="mt-3 flex flex-wrap items-center gap-2 rounded-md bg-tone-green-bg px-3 py-2 text-[13px] text-tone-green">
+          <CalendarCheck size={14} /> {fmtSlot(d.scheduledAt)}{d.link ? <> · <a href={d.link} target="_blank" rel="noreferrer" className="underline">Join link</a></> : d.format === "On site" ? " · on site" : ""}
+        </p>
+      )}
+      {d.status === "Requested" && <p className="mt-3 text-[13px] text-muted">You suggested: {d.slots.map(fmtSlot).join(" · ")}</p>}
+      {d.status === "New time proposed" && d.proposedAt && (
+        <div className="mt-3 flex flex-col gap-2 rounded-md bg-tone-blue-bg px-3 py-2.5 text-[13px]">
+          <span><b>{state.users.find((u) => u.id === last?.by)?.name ?? "The project manager"}</b> proposed <b>{fmtSlot(d.proposedAt)}</b>{last?.text.includes(":") ? ` · “${last.text.split(": ").slice(1).join(": ")}”` : ""}</span>
+          {other === null ? (
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="primary" disabled={preview} onClick={() => actions.answerDemo(d.id, true)}><Check size={13} /> Accept this time</Button>
+              <Button size="sm" disabled={preview} onClick={() => setOther(["", ""])}>Suggest other times</Button>
+            </div>
+          ) : (
+            <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); const x = actions.answerDemo(d.id, false, other); if (x) setErr(x); else setOther(null); }}>
+              <div className="flex flex-wrap gap-2">{other.map((v, i) => <Input key={i} type="datetime-local" aria-label={`Option ${i + 1}`} value={v} onChange={(e) => setOther(other.map((o, k) => (k === i ? e.target.value : o)))} className="w-56" />)}</div>
+              {err && <p className="text-xs text-tone-red">{err}</p>}
+              <div className="flex gap-2"><Button size="sm" type="submit" variant="primary">Send times</Button><Button size="sm" onClick={() => setOther(null)}>Cancel</Button></div>
+            </form>
+          )}
+        </div>
+      )}
+      {(d.status === "Requested" || d.status === "New time proposed" || d.status === "Scheduled") && (
+        <button type="button" disabled={preview} onClick={() => actions.cancelDemo(d.id)} className="mt-3 text-[13px] text-muted hover:text-tone-red hover:underline">Cancel this demo</button>
+      )}
+    </li>
+  );
+}
+
+/** Client: what to see, which times suit, how long, online or on site. */
+function DemoRequestForm({ projectIds, onClose, onSubmit }: { projectIds: string[]; onClose: () => void; onSubmit: (f: Parameters<ReturnType<typeof useStore>["actions"]["requestDemo"]>[0]) => string | null }) {
+  const { fullState: state } = useStore();
+  const [f, setF] = useState({ projectId: projectIds[0] ?? "", releaseId: "", itemIds: [] as string[], scope: "", slots: [nextSlot(2), "", ""], durationMin: 60, format: "Online" as "Online" | "On site" });
+  const [err, setErr] = useState("");
+  const rels = state.releases.filter((r) => r.projectId === f.projectId && (r.published || r.phase === "UAT") && r.phase !== "Post-Release");
+  const items = f.releaseId ? state.items.filter((i) => i.releaseId === f.releaseId && i.type !== "Epic") : [];
+  const set = (p: Partial<typeof f>) => (setF((o) => ({ ...o, ...p })), setErr(""));
+  const send = () => {
+    const e = onSubmit({ projectId: f.projectId, releaseId: f.releaseId || null, itemIds: f.itemIds, scope: f.scope, slots: f.slots, durationMin: f.durationMin, format: f.format });
+    if (e) setErr(e);
+    else onClose();
+  };
+  return (
+    <Modal open onClose={onClose} title="Request a demo" wide footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={send}>Send request</Button></>}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Project">{(id) => <select id={id} value={f.projectId} onChange={(e) => set({ projectId: e.target.value, releaseId: "", itemIds: [] })} className="h-9 rounded-md border border-line bg-bg px-2.5 text-sm">{projectIds.map((p) => <option key={p} value={p}>{byId(state.projects, p)?.name}</option>)}</select>}</Field>
+        <Field label="Release" optional>{(id) => <select id={id} value={f.releaseId} onChange={(e) => set({ releaseId: e.target.value, itemIds: [] })} className="h-9 rounded-md border border-line bg-bg px-2.5 text-sm"><option value="">Not a specific release</option>{rels.map((r) => <option key={r.id} value={r.id}>v{r.version} {r.name}</option>)}</select>}</Field>
+      </div>
+      {items.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[13px] font-medium">Features to cover <span className="font-normal text-muted">optional</span></span>
+          <div className="flex flex-wrap gap-1.5">
+            {items.map((i) => { const on = f.itemIds.includes(i.id); return <button key={i.id} type="button" aria-pressed={on} onClick={() => set({ itemIds: on ? f.itemIds.filter((x) => x !== i.id) : [...f.itemIds, i.id] })} className={cx("h-7 rounded-full border px-2.5 text-[13px]", on ? "border-text bg-text text-bg" : "border-line text-muted hover:bg-hover")}>{i.title}</button>; })}
+          </div>
+        </div>
+      )}
+      <Field label="What would you like to see?">{(id) => <Textarea id={id} autoFocus value={f.scope} onChange={(e) => set({ scope: e.target.value })} placeholder="e.g. The approval flow end to end, for our finance team" />}</Field>
+      <div className="flex flex-col gap-1.5">
+        <span className="text-[13px] font-medium">Times that suit you <span className="font-normal text-muted">up to three</span></span>
+        <div className="flex flex-wrap gap-2">{f.slots.map((v, i) => <Input key={i} type="datetime-local" aria-label={`Preferred time ${i + 1}`} value={v} onChange={(e) => set({ slots: f.slots.map((o, k) => (k === i ? e.target.value : o)) })} className="w-56" />)}</div>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Length">{(id) => <select id={id} value={f.durationMin} onChange={(e) => set({ durationMin: Number(e.target.value) })} className="h-9 rounded-md border border-line bg-bg px-2.5 text-sm">{[30, 45, 60, 90].map((m) => <option key={m} value={m}>{m} minutes</option>)}</select>}</Field>
+        <Field label="Where">{(id) => <select id={id} value={f.format} onChange={(e) => set({ format: e.target.value as "Online" | "On site" })} className="h-9 rounded-md border border-line bg-bg px-2.5 text-sm"><option>Online</option><option>On site</option></select>}</Field>
+      </div>
+      {err && <p className="text-[13px] text-tone-red">{err}</p>}
+    </Modal>
   );
 }
 
