@@ -17,8 +17,8 @@ import { PeopleTab, RaidTab, RoadmapTab, SetupTab } from "@/components/project/t
 import { DemosTab } from "@/components/project/demos";
 import { useMe, useStore } from "@/lib/store";
 import { formatDate } from "@/lib/dates";
-import { byId, canContribute, canManage, healthTone, nextRelease, projectAccess, projectStats, releaseDaysLate } from "@/lib/selectors";
-import { ITEM_PHASES, RACI_ROLES, type ItemPhase } from "@/lib/types";
+import { byId, canContribute, canManage, customRoleOf, healthTone, nextRelease, projectAccess, projectAreaLevel, projectStats, releaseDaysLate } from "@/lib/selectors";
+import { ITEM_PHASES, PERM_AREAS, RACI_ROLES, type ItemPhase, type PermArea, type PermLevel } from "@/lib/types";
 
 const TABS = ["overview", "plan", "work", "releases", "governance", "team"] as const;
 type TabId = (typeof TABS)[number];
@@ -39,8 +39,11 @@ function ProjectView() {
   const { state, fullState, actions } = useStore();
   const project = byId(state.projects, id);
   const access = project ? projectAccess(fullState, state.currentUserId, project) : null;
-  const readOnly = !canContribute(access);
+  const lvl = (a: PermArea): PermLevel => (project ? projectAreaLevel(fullState, state.currentUserId, project, a) : "none");
+  const readOnly = !canContribute(access) || lvl("work") !== "edit";
   const manager = canManage(access);
+  const myCustom = customRoleOf(fullState, byId(fullState.users, state.currentUserId));
+  const hidden = (t: string) => (t === "plan" && lvl("plan") === "none") || (t === "work" && lvl("work") === "none") || (t === "releases" && lvl("releases") === "none") || (t === "governance" && lvl("risks") === "none" && lvl("decisions") === "none");
 
   const setQuery = useCallback(
     (patch: Record<string, string | null>) => {
@@ -65,9 +68,13 @@ function ProjectView() {
 
   const raw = search.get("tab") ?? "";
   const legacy = LEGACY[raw];
-  const tab: TabId = legacy ? legacy[0] : (TABS as readonly string[]).includes(raw) ? (raw as TabId) : "overview";
+  const tab0: TabId = legacy ? legacy[0] : (TABS as readonly string[]).includes(raw) ? (raw as TabId) : "overview";
+  const tab: TabId = hidden(tab0) ? "overview" : tab0;
   const viewRaw = legacy ? legacy[1] : search.get("view") ?? "";
-  const view = VIEWS[tab] ? (VIEWS[tab]!.includes(viewRaw) ? viewRaw : VIEWS[tab]![0]!) : "";
+  const views = (VIEWS[tab] ?? []).filter((v) => !(tab === "governance" && ((v === "raid" && lvl("risks") === "none") || (v === "decisions" && lvl("decisions") === "none"))));
+  const view = views.length ? (views.includes(viewRaw) ? viewRaw : views[0]!) : "";
+  const area: PermArea | null = tab === "plan" ? "plan" : tab === "work" ? "work" : tab === "releases" ? "releases" : tab === "governance" ? (view === "raid" ? "risks" : "decisions") : null;
+  const locked = area ? lvl(area) !== "edit" : readOnly;
   const go = (t: string, extra?: string) => {
     const L = LEGACY[t];
     const patch: Record<string, string | null> = { tab: L ? L[0] : t === "overview" ? null : t, view: L ? L[1] : null, release: null, status: null };
@@ -86,7 +93,7 @@ function ProjectView() {
   const items = state.items.filter((i) => i.projectId === project.id);
   const count = (fn: (x: { projectId: string }) => boolean, list: { projectId: string }[]) => list.filter(fn).length;
 
-  const tabs: TabDef<TabId>[] = [
+  const tabs0: TabDef<TabId>[] = [
     { id: "overview", label: "Overview", icon: <CircleGauge size={15} /> },
     { id: "plan", label: "Plan", icon: <Target size={15} /> },
     { id: "work", label: "Work", icon: <ListTodo size={15} />, count: items.filter((i) => i.type !== "Epic").length },
@@ -94,13 +101,15 @@ function ProjectView() {
     { id: "governance", label: "Governance", icon: <Landmark size={15} />, count: st.openRaid.length + state.decisions.filter((d) => d.projectId === project.id && !d.supersededBy).length },
     { id: "team", label: "Team & setup", icon: <UsersRound size={15} /> },
   ];
-  const sub: Record<string, { id: string; label: React.ReactNode }[]> = {
+  const tabs = tabs0.filter((t) => !hidden(t.id));
+  const sub0: Record<string, { id: string; label: React.ReactNode }[]> = {
     plan: [{ id: "strategy", label: <><Target size={14} /> Strategy</> }, { id: "roadmap", label: <><Waypoints size={14} /> Roadmap</> }],
     work: [{ id: "list", label: <><List size={14} /> List</> }, { id: "board", label: <><Columns3 size={14} /> Board</> }],
     releases: [{ id: "list", label: <><Rocket size={14} /> Releases</> }, { id: "demos", label: <><Presentation size={14} /> Demos{state.demos.filter((d) => d.projectId === project.id && d.status === "Requested").length ? ` · ${state.demos.filter((d) => d.projectId === project.id && d.status === "Requested").length} waiting` : ""}</> }],
     governance: [{ id: "raid", label: <><ShieldAlert size={14} /> Risks · RAID {st.openRaid.length}</> }, { id: "decisions", label: <><Gavel size={14} /> Decisions {state.decisions.filter((d) => d.projectId === project.id && !d.supersededBy).length}</> }],
     team: [{ id: "people", label: <><UsersRound size={14} /> Users & roles</> }, { id: "setup", label: <><Settings2 size={14} /> Setup</> }],
   };
+  const sub: typeof sub0 = Object.fromEntries(Object.entries(sub0).map(([k, v]) => [k, k === tab ? v.filter((o) => views.includes(o.id)) : v]));
   const newItem = () => {
     const nid = actions.addItem({ projectId: project.id, title: "Untitled item" });
     openItem(nid);
@@ -134,7 +143,13 @@ function ProjectView() {
         </div>
       </header>
 
-      {readOnly && (
+      {myCustom && access === myCustom.base && (project.members[state.currentUserId] ?? myCustom.base) === myCustom.base ? (
+        locked && (
+          <p className="-mb-2 flex items-center gap-2 rounded-md bg-callout px-3 py-2 text-[13px]">
+            <Eye size={14} /> View only here. As {myCustom.name} you can edit: {(["work", "plan", "releases", "risks", "decisions"] as PermArea[]).filter((a) => lvl(a) === "edit").map((a) => PERM_AREAS.find((x) => x.id === a)!.label.toLowerCase()).join(", ") || "nothing on this project"}.
+          </p>
+        )
+      ) : readOnly && (
         <p className="-mb-2 flex items-center gap-2 rounded-md bg-callout px-3 py-2 text-[13px]">
           <Eye size={14} /> View only. You&apos;re an Observer on this project, so you can read everything here but not change it.
         </p>
@@ -143,7 +158,7 @@ function ProjectView() {
 
       {sub[tab] && (
         <div className={cx("z-10 -mt-2 flex flex-wrap items-center gap-3", tab === "work" && "sticky top-12 -mx-1 bg-bg/90 px-1 py-2 backdrop-blur-md")}>
-          <Segmented label="View" value={view} onChange={(v) => setQuery({ view: v === VIEWS[tab]![0] ? null : v, tab, status: null })} options={sub[tab]!} />
+          {sub[tab]!.length > 1 && <Segmented label="View" value={view} onChange={(v) => setQuery({ view: v === VIEWS[tab]![0] ? null : v, tab, status: null })} options={sub[tab]!} />}
           <span className="flex-1" />
           {tab === "work" && !readOnly && (
             <Button variant="primary" onClick={newItem} title="New item (N)">
@@ -154,7 +169,7 @@ function ProjectView() {
       )}
 
       {/* Observers read; only the project's manager changes setup. The same rule is enforced again in the store. */}
-      <fieldset key={tab + view} disabled={readOnly || (tab === "team" && view === "setup" && !manager)} className="anim-enter m-0 min-w-0 border-0 p-0">
+      <fieldset key={tab + view} disabled={locked || (tab === "team" && view === "setup" && !manager)} className="anim-enter m-0 min-w-0 border-0 p-0">
         {tab === "overview" && <OverviewTab project={project} go={go} />}
         {tab === "plan" && view === "strategy" && <StrategyTab project={project} openItem={openItem} />}
         {tab === "plan" && view === "roadmap" && <RoadmapTab project={project} />}

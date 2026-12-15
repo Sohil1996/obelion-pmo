@@ -1,5 +1,6 @@
 "use client";
 
+import { AreaGate } from "@/components/area-gate";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { Page } from "@/components/shell";
@@ -21,8 +22,10 @@ function DecisionsView() {
 
 export default function DecisionsPage() {
   return (
-    <Suspense>
-      <DecisionsView />
-    </Suspense>
+    <AreaGate area="decisions" title="Decisions">
+      <Suspense>
+        <DecisionsView />
+      </Suspense>
+    </AreaGate>
   );
 }

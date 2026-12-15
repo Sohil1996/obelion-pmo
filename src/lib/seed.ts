@@ -6,7 +6,7 @@ import type { AppState, BacklogItem, ItemPhase, ItemStatus, ItemType, Priority, 
  * Demo workspace. Everything on screen is computed from this.
  * Bump SEED_VERSION when you change it so browsers drop their saved copy.
  */
-export const SEED_VERSION = 18;
+export const SEED_VERSION = 19;
 
 const roles = (r: Partial<Record<RaciRole, string | null>>): Record<RaciRole, string | null> => ({
   "Product Manager": null,
@@ -57,8 +57,8 @@ export function createSeed(): AppState {
 /** Project assignments (user × role × scope) and what each client can see. */
 function withAccess(s: AppState): AppState {
   const M: Record<string, Record<string, ProjectRole>> = {
-    "p-pnu": { "u-kareem": "Team Member", "u-lina": "Observer", "u-michael": "Observer", "u-jane": "Client" },
-    "p-cloudgate": { "u-fatima": "Project Manager", "u-kareem": "Team Member", "u-lina": "Team Member", "u-michael": "Observer", "u-jane": "Client" },
+    "p-pnu": { "u-kareem": "Team Member", "u-lina": "Observer", "u-michael": "Observer", "u-nora": "Observer", "u-jane": "Client" },
+    "p-cloudgate": { "u-fatima": "Project Manager", "u-kareem": "Team Member", "u-lina": "Team Member", "u-michael": "Observer", "u-nora": "Observer", "u-jane": "Client" },
     "p-go": { "u-fatima": "Project Manager", "u-kareem": "Team Member", "u-lina": "Team Member", "u-carlos": "Client" },
     "p-tasama": { "u-lina": "Project Manager", "u-kareem": "Team Member" },
     "p-mobile": { "u-kareem": "Project Manager", "u-lina": "Team Member" },
@@ -195,6 +195,7 @@ function createBase(): AppState {
       { id: "u-kareem", name: "Raj Kumar", email: "raj@opex.com.sa", password: "demo1234", tone: "blue", role: "Project Manager", title: "Engineering manager", department: "Engineering", active: true, createdAt: "2026-01-20" },
       { id: "u-lina", name: "Emily Clark", email: "emily@opex.com.sa", password: "demo1234", tone: "green", role: "Team Member", title: "QA lead", department: "Quality", active: true, createdAt: "2026-02-02" },
       { id: "u-michael", name: "Michael Brown", email: "michael@opex.com.sa", password: "demo1234", tone: "gray", role: "Observer", title: "Finance partner", department: "Finance", active: true, createdAt: "2026-06-15" },
+      { id: "u-nora", name: "Nora Patel", email: "nora@opex.com.sa", password: "demo1234", tone: "blue", role: "Observer", customRoleId: "wr-analyst", title: "PMO analyst", department: "PMO", active: true, createdAt: "2026-11-21" },
       { id: "u-jane", name: "Jane Smith", email: "jane.smith@nitc.example", password: "demo1234", tone: "yellow", role: "Client", title: "Programme director, NITC", department: "NITC", active: true, clientId: "c-nitc", createdAt: "2026-06-01" },
       { id: "u-carlos", name: "Carlos Diaz", email: "carlos@gotelecom.example", password: "demo1234", tone: "red", role: "Client", title: "Integration manager, GO Telecom", department: "GO Telecom", active: true, clientId: "c-go", createdAt: "2026-09-10" },
     ],

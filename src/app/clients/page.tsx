@@ -1,17 +1,26 @@
 "use client";
 
+import { AreaGate } from "@/components/area-gate";
 import Link from "next/link";
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { Page } from "@/components/shell";
 import { Avatar, Button, Field, Input, Modal, PageHeader, ProjectIcon, Select, Tag } from "@/components/ui";
 import { useMe, useStore } from "@/lib/store";
-import { isWorkspaceAdmin } from "@/lib/selectors";
+import { can } from "@/lib/selectors";
 import { daysBetween, todayISO } from "@/lib/dates";
 import { byId } from "@/lib/selectors";
 import type { Client } from "@/lib/types";
 
 export default function ClientsPage() {
+  return (
+    <AreaGate area="clients" title="Clients">
+      <ClientsList />
+    </AreaGate>
+  );
+}
+
+function ClientsList() {
   const { state, actions } = useStore();
   const me = useMe();
   const [open, setOpen] = useState(false);
@@ -20,7 +29,7 @@ export default function ClientsPage() {
   const today = todayISO();
 
   return (
-    <Page crumbs={[{ label: "Clients" }]} width="wide" skeleton="table" actions={isWorkspaceAdmin(me.role) ? <Button variant="primary" onClick={() => { setF(blank); setOpen(true); }}><Plus size={14} /> New client</Button> : undefined}>
+    <Page crumbs={[{ label: "Clients" }]} width="wide" skeleton="table" actions={can(state, me.id, "clients") ? <Button variant="primary" onClick={() => { setF(blank); setOpen(true); }}><Plus size={14} /> New client</Button> : undefined}>
       <PageHeader title="Clients" lead={`${state.clients.length} clients · ${state.projects.length} projects · ${state.clients.filter((c) => c.portal.enabled).length} with a client portal`} />
       <div className="overflow-x-auto">
         <table className="data-table min-w-[860px]">

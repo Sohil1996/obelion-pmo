@@ -3,7 +3,7 @@ import { toISO, todayISO } from "./dates";
 import { SYSTEM_TEMPLATES, WIDGETS } from "./report-catalog";
 import { SYSTEM_THRESHOLDS } from "./reporting";
 
-export const ADMIN_SEED_VERSION = 7;
+export const ADMIN_SEED_VERSION = 8;
 
 /** Dates relative to today so trials, renewals and "last active" stay meaningful. */
 const day = (n: number) => {
@@ -97,6 +97,23 @@ export function createAdminSeed(): AdminState {
       { id: "a-noura", name: "Priya Shah", email: "priya@obelion.ai", password: "demo1234", role: "Support", status: "Active", lastActiveAt: todayISO() },
       { id: "a-omar", name: "David Chen", email: "david@obelion.ai", password: "demo1234", role: "Billing", status: "Active", lastActiveAt: day(-1) },
       { id: "a-yara", name: "Olivia Brown", email: "olivia@obelion.ai", password: "demo1234", role: "Support", status: "Deactivated", lastActiveAt: "2026-10-02T09:00:00Z" },
+    ],
+    workspaceRoles: [
+      {
+        id: "wr-analyst", name: "PMO Analyst", base: "Observer", active: true, createdAt: "2026-11-20",
+        description: "Watches delivery across projects, keeps the risk and decision logs, and runs reports.",
+        perms: { work: "view", plan: "view", releases: "view", risks: "edit", decisions: "edit", reports: "edit", clients: "view", users: "view", settings: "none" },
+        planIds: ["pl-business", "pl-enterprise"],
+      },
+      {
+        id: "wr-csm", name: "Client Success Manager", base: "Team Member", active: true, createdAt: "2026-12-02",
+        description: "Looks after client accounts and their portal, follows releases and demos.",
+        perms: { work: "view", plan: "view", releases: "edit", risks: "view", decisions: "view", reports: "view", clients: "edit", users: "view", settings: "none" },
+        planIds: [],
+      },
+    ],
+    adminRoles: [
+      { id: "ar-cs", name: "Customer success", description: "Helps tenants day to day: opens workspaces for support and manages their users.", perms: ["support", "users"], createdAt: "2026-11-15" },
     ],
     audit,
     settings: {

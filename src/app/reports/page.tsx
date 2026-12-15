@@ -1,5 +1,6 @@
 "use client";
 
+import { AreaGate } from "@/components/area-gate";
 import Link from "next/link";
 import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -24,9 +25,11 @@ const iconOf = (t: ReportTemplate) => ICON[t.replaces ?? t.basedOn ?? t.id] ?? F
 
 export default function ReportsPage() {
   return (
-    <Suspense fallback={null}>
-      <Reports />
-    </Suspense>
+    <AreaGate area="reports" title="Reports">
+      <Suspense fallback={null}>
+        <Reports />
+      </Suspense>
+    </AreaGate>
   );
 }
 

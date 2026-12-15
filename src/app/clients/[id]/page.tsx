@@ -1,5 +1,6 @@
 "use client";
 
+import { AreaGate } from "@/components/area-gate";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -9,14 +10,22 @@ import { Button, EmptyState, Field, Input, PageHeader, ProjectIcon, SectionTitle
 import type { Client, PortalShare } from "@/lib/types";
 import { useMe, useStore } from "@/lib/store";
 import { daysBetween, formatDate, todayISO } from "@/lib/dates";
-import { byId, healthTone, isWorkspaceAdmin, nextRelease, projectStats } from "@/lib/selectors";
+import { byId, healthTone, can, nextRelease, projectStats } from "@/lib/selectors";
 
 export default function ClientPage() {
+  return (
+    <AreaGate area="clients" title="Clients">
+      <ClientView />
+    </AreaGate>
+  );
+}
+
+function ClientView() {
   const { id } = useParams<{ id: string }>();
   const { state, actions } = useStore();
   const { newProject } = useShell();
   const me = useMe();
-  const canEdit = isWorkspaceAdmin(me.role);
+  const canEdit = can(state, me.id, "clients");
   const client = byId(state.clients, id);
   const [f, setF] = useState(client);
   useEffect(() => {

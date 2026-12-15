@@ -16,6 +16,11 @@ import {
   type Release,
   type ReleasePhase,
   type Task,
+  BUILTIN_PERMS,
+  type PermArea,
+  type PermLevel,
+  type User,
+  type WorkspaceRole,
 } from "./types";
 
 /**
@@ -435,7 +440,7 @@ export const isWorkspaceAdmin = (role: string | undefined) => role === "Company 
 export type Access = "Company Admin" | ProjectRole;
 
 /** Someone's effective role on one project, or null when they have no access. Company membership alone grants nothing. */
-export function projectAccess(s: Pick<AppState, "users">, userId: string, p: Project): Access | null {
+export function projectAccess(s: Pick<AppState, "users"> & Partial<Pick<AppState, "customRoles">>, userId: string, p: Project): Access | null {
   const u = s.users.find((x) => x.id === userId);
   if (!u || !u.active) return null;
   if (u.role === "Company Admin") return "Company Admin";
@@ -450,6 +455,43 @@ export const canManage = (a: Access | null) => a === "Company Admin" || a === "P
 /** Can change project work (items, tasks, risks). Observers and clients can't. */
 export const canContribute = (a: Access | null) => canManage(a) || a === "Team Member";
 export const accessLabel = (a: Access | null) => (a === null ? "No access" : a);
+
+/* ── Custom roles: area permissions on top of the built-in roles ── */
+
+const RANK: Record<PermLevel, number> = { none: 0, view: 1, edit: 2 };
+export const atLeast = (l: PermLevel, need: PermLevel) => RANK[l] >= RANK[need];
+/** The active custom role a user holds, if their workspace's plan includes it. */
+export function customRoleOf(s: Pick<AppState, "customRoles">, u: Pick<User, "customRoleId"> | undefined): WorkspaceRole | undefined {
+  if (!u?.customRoleId) return undefined;
+  return s.customRoles?.find((r) => r.id === u.customRoleId && r.active);
+}
+/** The role name to show for someone: their custom role, or their built-in one. */
+export function roleLabel(s: Pick<AppState, "customRoles">, u: Pick<User, "role" | "customRoleId"> | undefined): string {
+  return customRoleOf(s, u)?.name ?? u?.role ?? "";
+}
+/** Workspace-wide access to an area (navigation, users, clients, settings, reports). */
+export function areaLevel(s: Pick<AppState, "users" | "customRoles">, userId: string, area: PermArea): PermLevel {
+  const u = s.users.find((x) => x.id === userId);
+  if (!u || !u.active || u.role === "Client") return "none";
+  const cr = customRoleOf(s, u);
+  if (cr) return cr.perms[area];
+  return BUILTIN_PERMS[u.role][area];
+}
+export const can = (s: Pick<AppState, "users" | "customRoles">, userId: string, area: PermArea, need: PermLevel = "edit") => atLeast(areaLevel(s, userId, area), need);
+/**
+ * Access to an area on one project. Built-in roles keep their rules (contributors edit, Observers read).
+ * A custom role applies where the person holds their default role on the project; a different
+ * role set for that project uses that role's rules instead.
+ */
+export function projectAreaLevel(s: Pick<AppState, "users" | "customRoles">, userId: string, p: Project, area: PermArea): PermLevel {
+  const a = projectAccess(s, userId, p);
+  if (!a || a === "Client") return "none";
+  if (a === "Company Admin") return "edit";
+  const u = s.users.find((x) => x.id === userId);
+  const cr = customRoleOf(s, u);
+  if (cr && a === cr.base && (p.members?.[userId] ?? cr.base) === cr.base) return cr.perms[area];
+  return canContribute(a) ? "edit" : "view";
+}
 
 /** Projects someone can open inside the app (not the client portal). */
 export function staffProjectIds(s: Pick<AppState, "users" | "projects">, userId: string): Set<string> {

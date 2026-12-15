@@ -1,5 +1,6 @@
 "use client";
 
+import { AreaGate } from "@/components/area-gate";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
@@ -140,8 +141,10 @@ function WorkView() {
 
 export default function WorkPage() {
   return (
-    <Suspense>
-      <WorkView />
-    </Suspense>
+    <AreaGate area="work" title="Work board">
+      <Suspense>
+        <WorkView />
+      </Suspense>
+    </AreaGate>
   );
 }

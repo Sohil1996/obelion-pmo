@@ -6,7 +6,7 @@ import { KeyRound, Lock, MoreHorizontal, Plus, Search, ShieldCheck, Trash2, Unlo
 import { PasswordModal } from "@/components/admin/tenant-tabs";
 import { AdminPage } from "@/components/admin/shell";
 import { PermButton, ReasonModal } from "@/components/admin/parts";
-import { ROLE_SUMMARY, useAdmin } from "@/lib/admin-store";
+import { BUILTIN_ADMIN_ROLES, ROLE_SUMMARY, adminRoleName, isBuiltinAdminRole, useAdmin } from "@/lib/admin-store";
 import { useStore } from "@/lib/store";
 import type { AdminRole, TenantUser } from "@/lib/admin-types";
 import { relative } from "@/lib/dates";
@@ -103,14 +103,16 @@ function Admins() {
   const [invite, setInvite] = useState(false);
   const [remove, setRemove] = useState<string | null>(null);
   const supers = state.admins.filter((a) => a.role === "Super admin" && a.status !== "Deactivated").length;
-  const tone = { "Super admin": "purple", Support: "blue", Billing: "green" } as const;
+  const T = { "Super admin": "purple", Support: "blue", Billing: "green" } as const;
+  const tone = (r: AdminRole) => (isBuiltinAdminRole(r) ? T[r] : "orange");
+  const roles: { id: AdminRole; name: string; summary: string }[] = [...BUILTIN_ADMIN_ROLES.map((r) => ({ id: r as AdminRole, name: r, summary: ROLE_SUMMARY[r] })), ...state.adminRoles.map((r) => ({ id: r.id as AdminRole, name: r.name, summary: r.description }))];
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        {(Object.keys(ROLE_SUMMARY) as AdminRole[]).map((r) => (
-          <div key={r} className="rounded-lg border border-line p-4">
-            <Tag tone={tone[r]}><ShieldCheck size={11} /> {r}</Tag>
-            <p className="mt-2 text-[13px] text-muted">{ROLE_SUMMARY[r]}</p>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3 xl:grid-cols-4">
+        {roles.map((r) => (
+          <div key={r.id} className="rounded-lg border border-line p-4">
+            <Tag tone={tone(r.id)}><ShieldCheck size={11} /> {r.name}</Tag>
+            <p className="mt-2 text-[13px] text-muted">{r.summary}</p>
           </div>
         ))}
       </div>
@@ -130,12 +132,10 @@ function Admins() {
                   <td className="px-4 py-2.5"><div className="font-medium">{a.name}{self && <span className="font-normal text-muted"> (you)</span>}</div><div className="text-xs text-muted">{a.email}</div></td>
                   <td className="px-3 py-2.5">
                     {can("admins") && !self && !lastSuper ? (
-                      <InlineSelect aria-label={`Role of ${a.name}`} value={a.role} onChange={(e) => { actions.setAdminRole(a.id, e.target.value as AdminRole); toast(`${a.name} is now ${e.target.value}`); }}>
-                        <option>Super admin</option>
-                        <option>Support</option>
-                        <option>Billing</option>
+                      <InlineSelect aria-label={`Role of ${a.name}`} value={a.role} onChange={(e) => { actions.setAdminRole(a.id, e.target.value as AdminRole); toast(`${a.name} is now ${adminRoleName(state, e.target.value)}`); }}>
+                        {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
                       </InlineSelect>
-                    ) : <Tag tone={tone[a.role]}>{a.role}</Tag>}
+                    ) : <Tag tone={tone(a.role)}>{adminRoleName(state, a.role)}</Tag>}
                   </td>
                   <td className="px-3 py-2.5"><Tag tone={a.status === "Active" ? "green" : a.status === "Invited" ? "blue" : "gray"}>{a.status}</Tag></td>
                   <td className="px-3 py-2.5 text-muted">{a.lastActiveAt ? relative(a.lastActiveAt.slice(0, 10)) : "Never"}</td>
@@ -174,8 +174,8 @@ function InviteAdmin({ open, onClose }: { open: boolean; onClose: () => void }) 
         <Field label="Name">{(id) => <><Input id={id} autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /><FieldError>{tried && !f.name.trim() && "Enter a name"}</FieldError></>}</Field>
         <Field label="Email">{(id) => <><Input id={id} type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /><FieldError>{tried && emailErr}</FieldError></>}</Field>
         <Field label="Password" hint="At least 8 characters. Share it with them securely.">{(id) => <><Input id={id} type="text" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /><FieldError>{tried && f.password.length < 8 && "At least 8 characters"}</FieldError></>}</Field>
-        <Field label="Role" hint={ROLE_SUMMARY[f.role]}>
-          {(id) => <Select id={id} value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as AdminRole })}><option>Support</option><option>Billing</option><option>Super admin</option></Select>}
+        <Field label="Role" hint={isBuiltinAdminRole(f.role) ? ROLE_SUMMARY[f.role] : state.adminRoles.find((r) => r.id === f.role)?.description}>
+          {(id) => <Select id={id} value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as AdminRole })}><option>Support</option><option>Billing</option><option>Super admin</option>{state.adminRoles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select>}
         </Field>
         <p className="text-xs text-muted">They sign in on the same page as everyone else and go straight to this console. <Link href="/admin/settings?tab=roles" className="text-link hover:underline">What each role can do</Link></p>
       </div>

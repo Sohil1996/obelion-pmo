@@ -1,11 +1,12 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { AdminRole, AdminState, ApiScope, AuditEntry, FeatureKey, Limits, LimitKey, MemberRole, MemberStatus, Plan, PlatformSettings, Tenant, TenantStatus, TenantUser } from "./admin-types";
+import type { AdminRole, BuiltinAdminRole, CustomAdminRole, AdminState, ApiScope, AuditEntry, FeatureKey, Limits, LimitKey, MemberRole, MemberStatus, Plan, PlatformSettings, Tenant, TenantStatus, TenantUser } from "./admin-types";
 import { FEATURE_KEYS, LIMIT_KEYS, LIMIT_LABEL } from "./admin-types";
 import { ADMIN_SEED_VERSION, createAdminSeed } from "./admin-seed";
 import { toISO, todayISO } from "./dates";
 import { uid, useStore } from "./store";
+import type { WorkspaceRole } from "./types";
 
 const KEY = "obelion-pmo:admin";
 const SESSION = "obelion-pmo:admin-session";
@@ -78,16 +79,25 @@ export function slugify(s: string): string {
 /* ── Permissions ──────────────────────────────── */
 
 export type AdminPerm = "tenants" | "billing" | "plans" | "support" | "users" | "admins" | "settings";
-export const PERMS: Record<AdminRole, AdminPerm[]> = {
+export const BUILTIN_ADMIN_ROLES: BuiltinAdminRole[] = ["Super admin", "Support", "Billing"];
+export const PERMS: Record<BuiltinAdminRole, AdminPerm[]> = {
   "Super admin": ["tenants", "billing", "plans", "support", "users", "admins", "settings"],
   Support: ["support", "users"],
   Billing: ["billing", "plans"],
 };
-export const ROLE_SUMMARY: Record<AdminRole, string> = {
+export const ROLE_SUMMARY: Record<BuiltinAdminRole, string> = {
   "Super admin": "Everything: tenants, plans, people, settings and support access.",
   Support: "Reads everything. Can open a workspace for support, reset passwords and unlock users.",
   Billing: "Reads everything. Can edit plans, change a tenant's plan, limits and billing details.",
 };
+export const isBuiltinAdminRole = (r: string): r is BuiltinAdminRole => (BUILTIN_ADMIN_ROLES as string[]).includes(r);
+/** What an admin role can change: built-in, or a custom role by id. */
+export function adminRolePerms(s: Pick<AdminState, "adminRoles">, role: AdminRole): AdminPerm[] {
+  return isBuiltinAdminRole(role) ? PERMS[role] : s.adminRoles.find((r) => r.id === role)?.perms ?? [];
+}
+export function adminRoleName(s: Pick<AdminState, "adminRoles">, role: AdminRole): string {
+  return isBuiltinAdminRole(role) ? role : s.adminRoles.find((r) => r.id === role)?.name ?? "Removed role";
+}
 export const NO_PERM: Record<AdminPerm, string> = {
   tenants: "Only a super admin can change tenants.",
   billing: "Only billing or a super admin can change plans and billing.",
@@ -130,7 +140,7 @@ function useAdminStoreImpl() {
   }, [state, ready]);
 
   const me = state.admins.find((a) => a.id === adminId) ?? null;
-  const can = useCallback((p: AdminPerm) => !!me && PERMS[me.role].includes(p), [me]);
+  const can = useCallback((p: AdminPerm) => !!me && adminRolePerms(state, me.role).includes(p), [me, state]);
 
   const adminIdRef = useRef(adminId);
   adminIdRef.current = adminId;
@@ -329,13 +339,52 @@ function useAdminStoreImpl() {
       setAdminRole(id: string, role: AdminRole) {
         mutate((st) => {
           const a = st.admins.find((x) => x.id === id)!;
-          return log({ ...st, admins: st.admins.map((x) => (x.id === id ? { ...x, role } : x)) }, { tenantId: null, action: "Changed admin role", detail: a.name, before: a.role, after: role });
+          return log({ ...st, admins: st.admins.map((x) => (x.id === id ? { ...x, role } : x)) }, { tenantId: null, action: "Changed admin role", detail: a.name, before: adminRoleName(st, a.role), after: adminRoleName(st, role) });
         });
       },
       removeAdmin(id: string) {
         mutate((st) => {
           const a = st.admins.find((x) => x.id === id)!;
           return log({ ...st, admins: st.admins.filter((x) => x.id !== id) }, { tenantId: null, action: "Removed platform admin", detail: `${a.name} (${a.role})` });
+        });
+      },
+
+      /* Roles */
+      saveWorkspaceRole(r: Omit<WorkspaceRole, "id" | "createdAt"> & { id?: string }): string {
+        const id = r.id ?? uid("wr");
+        mutate((st) => {
+          const prev = st.workspaceRoles.find((x) => x.id === id);
+          const next: WorkspaceRole = { ...r, id, createdAt: prev?.createdAt ?? todayISO() };
+          return log({ ...st, workspaceRoles: prev ? st.workspaceRoles.map((x) => (x.id === id ? next : x)) : [...st.workspaceRoles, next] }, { tenantId: null, action: prev ? "Changed workspace role" : "Added workspace role", detail: r.name });
+        });
+        return id;
+      },
+      setWorkspaceRoleActive(id: string, active: boolean) {
+        mutate((st) => {
+          const r = st.workspaceRoles.find((x) => x.id === id)!;
+          return log({ ...st, workspaceRoles: st.workspaceRoles.map((x) => (x.id === id ? { ...x, active } : x)) }, { tenantId: null, action: active ? "Turned on workspace role" : "Turned off workspace role", detail: r.name });
+        });
+      },
+      deleteWorkspaceRole(id: string) {
+        mutate((st) => {
+          const r = st.workspaceRoles.find((x) => x.id === id)!;
+          return log({ ...st, workspaceRoles: st.workspaceRoles.filter((x) => x.id !== id) }, { tenantId: null, action: "Deleted workspace role", detail: r.name });
+        });
+      },
+      saveAdminRole(r: Omit<CustomAdminRole, "id" | "createdAt"> & { id?: string }): string {
+        const id = r.id ?? uid("ar");
+        mutate((st) => {
+          const prev = st.adminRoles.find((x) => x.id === id);
+          const next: CustomAdminRole = { ...r, id, createdAt: prev?.createdAt ?? todayISO() };
+          return log({ ...st, adminRoles: prev ? st.adminRoles.map((x) => (x.id === id ? next : x)) : [...st.adminRoles, next] }, { tenantId: null, action: prev ? "Changed admin role" : "Added admin role", detail: r.name });
+        });
+        return id;
+      },
+      deleteAdminRole(id: string) {
+        mutate((st) => {
+          if (st.admins.some((a) => a.role === id)) return st;
+          const r = st.adminRoles.find((x) => x.id === id)!;
+          return log({ ...st, adminRoles: st.adminRoles.filter((x) => x.id !== id) }, { tenantId: null, action: "Deleted admin role", detail: r.name });
         });
       },
 
@@ -398,6 +447,13 @@ export const LIVE_TENANT = "t-opex";
 export function AdminProvider({ children }: { children: ReactNode }) {
   const base = useAdminStoreImpl();
   const { fullState: ws, actions: wsActions } = useStore();
+  // Custom workspace roles the demo tenant's plan includes reach the workspace, so its own checks can use them.
+  const livePlan = base.state.tenants.find((t) => t.id === LIVE_TENANT)?.planId;
+  const available = base.state.workspaceRoles.filter((r) => !r.planIds.length || (livePlan && r.planIds.includes(livePlan)));
+  const availKey = JSON.stringify(available);
+  useEffect(() => {
+    wsActions.syncCustomRoles(JSON.parse(availKey) as WorkspaceRole[]);
+  }, [availKey, wsActions]);
   // One source of truth: the demo tenant's members are the workspace's real users.
   const v = useMemo<AdminCtx>(() => {
     const live: TenantUser[] = ws.users.map((u) => ({ id: u.id, tenantId: LIVE_TENANT, name: u.name, email: u.email, role: u.role, status: !u.active ? "Deactivated" : u.locked ? "Locked" : "Active", lastActiveAt: u.id === ws.currentUserId ? new Date().toISOString() : u.createdAt ?? null }));

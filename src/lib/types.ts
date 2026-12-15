@@ -69,6 +69,43 @@ export const ROLE_HELP: Record<SystemRole, string> = {
   Client: "Client portal only: published progress, reports and the release approval",
 };
 
+/* ── Custom workspace roles (defined by a platform Super admin) ── */
+
+/** The areas a workspace role can be given access to. */
+export type PermArea = "work" | "plan" | "releases" | "risks" | "decisions" | "reports" | "clients" | "users" | "settings";
+export type PermLevel = "none" | "view" | "edit";
+export const PERM_AREAS: { id: PermArea; label: string; help: string }[] = [
+  { id: "work", label: "Projects and work items", help: "Items, tasks, the work board and requirements" },
+  { id: "plan", label: "Plan and roadmap", help: "Strategy, KPIs, milestones and the roadmap" },
+  { id: "releases", label: "Releases and demos", help: "Releases, gate requests and client demos" },
+  { id: "risks", label: "Risks and issues", help: "The RAID log" },
+  { id: "decisions", label: "Decisions", help: "The decision log" },
+  { id: "reports", label: "Reports", help: "View: get reports granted to the role. Edit: also change report settings" },
+  { id: "clients", label: "Clients and portal", help: "Client accounts and what their portal shows" },
+  { id: "users", label: "Users", help: "View: see the user directory. Edit: add users and change their access" },
+  { id: "settings", label: "Workspace settings", help: "Workspace name, rules and integrations" },
+];
+/** What the built-in roles can do, in the same terms. Fixed. */
+export const BUILTIN_PERMS: Record<"Company Admin" | "Project Manager" | "Team Member" | "Observer", Record<PermArea, PermLevel>> = {
+  "Company Admin": { work: "edit", plan: "edit", releases: "edit", risks: "edit", decisions: "edit", reports: "edit", clients: "edit", users: "edit", settings: "edit" },
+  "Project Manager": { work: "edit", plan: "edit", releases: "edit", risks: "edit", decisions: "edit", reports: "view", clients: "view", users: "view", settings: "none" },
+  "Team Member": { work: "edit", plan: "view", releases: "view", risks: "edit", decisions: "view", reports: "view", clients: "none", users: "view", settings: "none" },
+  Observer: { work: "view", plan: "view", releases: "view", risks: "view", decisions: "view", reports: "view", clients: "none", users: "view", settings: "none" },
+};
+export type RoleBase = "Project Manager" | "Team Member" | "Observer";
+export interface WorkspaceRole {
+  id: string;
+  name: string;
+  description: string;
+  /** Built-in role it starts from. Decides project membership and which gates the person can hold. */
+  base: RoleBase;
+  perms: Record<PermArea, PermLevel>;
+  /** Plans that include this role. Empty means every plan. */
+  planIds: string[];
+  active: boolean;
+  createdAt: string;
+}
+
 export interface User {
   id: string;
   name: string;
@@ -85,6 +122,8 @@ export interface User {
   clientId?: string | null;
   /** Project Managers: client accounts whose projects they manage (client-portfolio assignment). */
   portfolioClientIds?: string[];
+  /** A custom role defined by the platform. `role` then holds its base role. */
+  customRoleId?: string | null;
   createdAt?: string;
 }
 
@@ -439,6 +478,8 @@ export interface AppState {
   activity: Activity[];
   readNotificationsAt: string | null;
   demos: DemoRequest[];
+  /** Custom roles available to this workspace (kept in sync from the platform). */
+  customRoles?: WorkspaceRole[];
   /* Reporting */
   portfolios: import("./report-types").Portfolio[];
   reportSettings: import("./report-types").ReportSettings;

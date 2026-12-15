@@ -1,5 +1,6 @@
 "use client";
 
+import { AreaGate } from "@/components/area-gate";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Page } from "@/components/shell";
@@ -21,6 +22,14 @@ const DOT: Record<string, string> = {
 };
 
 export default function RoadmapPage() {
+  return (
+    <AreaGate area="plan" title="Roadmap">
+      <Roadmap />
+    </AreaGate>
+  );
+}
+
+function Roadmap() {
   const { state } = useStore();
   const today = todayISO();
   const [zoom, setZoom] = useState<"month" | "quarter">("month");

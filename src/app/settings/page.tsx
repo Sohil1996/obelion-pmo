@@ -8,7 +8,7 @@ import { Page } from "@/components/shell";
 import { Button, ConfirmButton, cx, EmptyState, Field, IconButton, Input, PageHeader, Progress, ProjectIcon, SectionTitle, Select, StatusTag, Switch, Tabs, Tag, Textarea } from "@/components/ui";
 import { useMe, useStore } from "@/lib/store";
 import { useTheme, type ThemePref } from "@/lib/theme";
-import { isWorkspaceAdmin } from "@/lib/selectors";
+import { can } from "@/lib/selectors";
 import { formatDateTime } from "@/lib/dates";
 import { GATE_KEEPER, ITEM_PHASES, ITEM_TYPES, RELEASE_PHASES, RULE_ACTIONS, RULE_TARGETS, RULE_TRIGGERS, type Rule } from "@/lib/types";
 
@@ -24,7 +24,8 @@ function SettingsView() {
     if (raw === "reports") router.replace("/reports?tab=settings");
   }, [raw, router]);
   const me = useMe();
-  if (!isWorkspaceAdmin(me.role)) {
+  const { fullState: fullStateForPerms } = useStore();
+  if (!can(fullStateForPerms, me.id, "settings")) {
     return (
       <Page crumbs={[{ label: "Settings" }]}>
         <EmptyState icon={<Lock size={22} />} title="Only workspace admins can change settings" body="Ask your workspace owner or admin. Your own details are on your Profile." action={<Link href="/profile"><Button variant="secondary">Go to Profile</Button></Link>} />

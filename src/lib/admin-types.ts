@@ -94,7 +94,16 @@ export interface ApiKey {
   revokedAt: string | null;
 }
 
-export type AdminRole = "Super admin" | "Support" | "Billing";
+export type BuiltinAdminRole = "Super admin" | "Support" | "Billing";
+/** A built-in role name, or the id of a custom admin role. */
+export type AdminRole = BuiltinAdminRole | (string & {});
+export interface CustomAdminRole {
+  id: string;
+  name: string;
+  description: string;
+  perms: ("tenants" | "billing" | "plans" | "support" | "users" | "admins" | "settings")[];
+  createdAt: string;
+}
 export interface PlatformAdmin {
   id: string;
   name: string;
@@ -153,6 +162,9 @@ export interface AdminState {
   users: TenantUser[];
   apiKeys: ApiKey[];
   admins: PlatformAdmin[];
+  /** Workspace roles a Super admin added on top of the built-in ones. */
+  workspaceRoles: import("./types").WorkspaceRole[];
+  adminRoles: CustomAdminRole[];
   audit: AuditEntry[];
   settings: PlatformSettings;
   support: SupportSession | null;

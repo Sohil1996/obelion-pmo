@@ -35,7 +35,7 @@ import { useReporting } from "@/lib/use-reporting";
 import { alertsOf } from "@/lib/reporting";
 import { useTheme } from "@/lib/theme";
 import { formatDateTime } from "@/lib/dates";
-import { byId, isTaskOverdue, isWorkspaceAdmin, needsYou } from "@/lib/selectors";
+import { areaLevel, byId, can, isTaskOverdue, isWorkspaceAdmin, needsYou, roleLabel } from "@/lib/selectors";
 import { Avatar, IconButton, Kbd, Logo, Menu, MenuItem, Modal, PageSkeleton, ProjectIcon, Tag, cx } from "./ui";
 import { CopilotPanel } from "./copilot-panel";
 import { AnnouncementBanner, SupportBanner } from "./admin/banners";
@@ -202,9 +202,10 @@ function NavLink({ href, icon, children, badge, exact, collapsed, tone }: { href
 }
 
 function Sidebar({ collapsed, onToggle, mobile }: { collapsed: boolean; onToggle: () => void; mobile?: boolean }) {
-  const { state, actions } = useStore();
+  const { state, fullState, actions } = useStore();
   const admin = useAdmin();
   const me = useMe();
+  const sees = (a: Parameters<typeof areaLevel>[2]) => areaLevel(fullState, me.id, a) !== "none";
   const router = useRouter();
   const { resolved, pref, setPref } = useTheme();
   const { newProject, openKeys, canCreateProject } = useShell();
@@ -237,33 +238,43 @@ function Sidebar({ collapsed, onToggle, mobile }: { collapsed: boolean; onToggle
         <NavLink href="/tasks" collapsed={collapsed} icon={<CheckSquare size={16} />} badge={openTasks > 0 && <span title={`${openTasks} open task${openTasks === 1 ? "" : "s"}${overdueTasks ? `, ${overdueTasks} overdue` : ""}`} className="text-[11px] tabular-nums text-faint">{openTasks}</span>}>
           Tasks
         </NavLink>
-        <NavLink href="/work" collapsed={collapsed} icon={<SquareKanban size={16} />}>
-          Work board
-        </NavLink>
-        <NavLink href="/roadmap" collapsed={collapsed} icon={<Waypoints size={16} />}>
-          Roadmap
-        </NavLink>
+        {sees("work") && (
+          <NavLink href="/work" collapsed={collapsed} icon={<SquareKanban size={16} />}>
+            Work board
+          </NavLink>
+        )}
+        {sees("plan") && (
+          <NavLink href="/roadmap" collapsed={collapsed} icon={<Waypoints size={16} />}>
+            Roadmap
+          </NavLink>
+        )}
 
-        {section("Govern")}
-        <NavLink href="/decisions" collapsed={collapsed} icon={<Gavel size={16} />}>
-          Decisions
-        </NavLink>
-        <NavLink href="/reports" collapsed={collapsed} icon={<FileText size={16} />}>
-          Reports
-        </NavLink>
+        {(sees("decisions") || sees("reports")) && section("Govern")}
+        {sees("decisions") && (
+          <NavLink href="/decisions" collapsed={collapsed} icon={<Gavel size={16} />}>
+            Decisions
+          </NavLink>
+        )}
+        {sees("reports") && (
+          <NavLink href="/reports" collapsed={collapsed} icon={<FileText size={16} />}>
+            Reports
+          </NavLink>
+        )}
 
         {section("Organisation")}
         <NavLink href="/projects" exact collapsed={collapsed} icon={<FolderKanban size={16} />}>
           All projects
         </NavLink>
-        {(me.role === "Company Admin" || me.role === "Project Manager") && (
+        {sees("clients") && (
           <NavLink href="/clients" collapsed={collapsed} icon={<Building2 size={16} />}>
             Clients
           </NavLink>
         )}
-        <NavLink href="/team" collapsed={collapsed} icon={<UsersRound size={16} />}>
-          Users
-        </NavLink>
+        {sees("users") && (
+          <NavLink href="/team" collapsed={collapsed} icon={<UsersRound size={16} />}>
+            Users
+          </NavLink>
+        )}
 
         {collapsed ? (
           <>
@@ -306,7 +317,7 @@ function Sidebar({ collapsed, onToggle, mobile }: { collapsed: boolean; onToggle
       </div>
 
       <div className={cx("shrink-0 border-t border-line p-2")}>
-        {isWorkspaceAdmin(me.role) && (
+        {can(fullState, me.id, "settings") && (
           <NavLink href="/settings" collapsed={collapsed} icon={<Settings size={16} />}>
             Settings
           </NavLink>
@@ -326,7 +337,7 @@ function Sidebar({ collapsed, onToggle, mobile }: { collapsed: boolean; onToggle
               {!collapsed && (
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13px] font-medium">{me.name}</span>
-                  <span className="block truncate text-xs text-muted">{me.role}</span>
+                  <span className="block truncate text-xs text-muted">{roleLabel(fullState, me)}</span>
                 </span>
               )}
             </button>
@@ -343,7 +354,7 @@ function Sidebar({ collapsed, onToggle, mobile }: { collapsed: boolean; onToggle
               </div>
               <div className="my-1 h-px bg-line" />
               <MenuItem icon={<UserRound size={15} />} onClick={() => { close(); router.push("/profile"); }}>Profile</MenuItem>
-              {isWorkspaceAdmin(me.role) && <MenuItem icon={<Settings size={15} />} onClick={() => { close(); router.push("/settings"); }}>Settings</MenuItem>}
+              {can(fullState, me.id, "settings") && <MenuItem icon={<Settings size={15} />} onClick={() => { close(); router.push("/settings"); }}>Settings</MenuItem>}
               <MenuItem icon={<Keyboard size={15} />} hint="?" onClick={() => { close(); openKeys(); }}>Keyboard shortcuts</MenuItem>
               <div className="my-1 h-px bg-line" />
               <div className="px-2.5 py-1 text-xs text-muted">Theme</div>
@@ -538,7 +549,7 @@ function CommandPalette({ onClose, onNewProject, onCopilot }: { onClose: () => v
       { group: "Actions", label: "New project", run: onNewProject },
       { group: "Actions", label: "Ask Copilot", run: onCopilot, hint: "⌘J" },
       { group: "Actions", label: resolved === "dark" ? "Switch to light mode" : "Switch to dark mode", run: () => setPref(resolved === "dark" ? "light" : "dark") },
-      ...[["Home", "/"], ["Tasks", "/tasks"], ["Work board", "/work"], ["Roadmap", "/roadmap"], ["Decisions", "/decisions"], ["Reports", "/reports"], ["All projects", "/projects"], ["Clients", "/clients"], ["Users", "/team"], ...(isWorkspaceAdmin(byId(state.users, state.currentUserId)?.role) ? [["Settings", "/settings"]] : []), ["Profile", "/profile"]].map(([l, h]) => ({ group: "Pages", label: l!, run: go(h!) })),
+      ...([["Home", "/"], ["Tasks", "/tasks"], ["Work board", "/work", "work"], ["Roadmap", "/roadmap", "plan"], ["Decisions", "/decisions", "decisions"], ["Reports", "/reports", "reports"], ["All projects", "/projects"], ["Clients", "/clients", "clients"], ["Users", "/team", "users"], ...(can(state, state.currentUserId, "settings") ? [["Settings", "/settings"]] : []), ["Profile", "/profile"]] as string[][]).filter(([, , area]) => !area || areaLevel(state, state.currentUserId, area as Parameters<typeof areaLevel>[2]) !== "none").map(([l, h]) => ({ group: "Pages", label: l!, run: go(h!) })),
       ...state.projects.map((p) => ({ group: "Projects", label: p.name, run: go(`/projects/${p.id}`) })),
       ...state.items.map((i) => ({ group: "Backlog", label: `${i.code} ${i.title}`, run: go(`/projects/${i.projectId}?tab=backlog&item=${i.id}`) })),
       ...state.releases.map((r) => ({ group: "Releases", label: `${byId(state.projects, r.projectId)?.name} v${r.version} ${r.name}`, run: go(`/projects/${r.projectId}?tab=releases&release=${r.id}`) })),

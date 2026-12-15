@@ -5,7 +5,7 @@ import { createSeed, SEED_VERSION } from "./seed";
 import { todayISO } from "./dates";
 import { fmtSlot } from "./demo";
 import { reportActions } from "./report-actions";
-import { approvalBlock, byId, canContribute, canManage, decisionAudience, gateChecks, gateKeeper, isWorkspaceAdmin, nextReleasePhase, nextVersion, projectAccess, scopeState } from "./selectors";
+import { approvalBlock, byId, can, canContribute, canManage, decisionAudience, gateChecks, gateKeeper, isWorkspaceAdmin, nextReleasePhase, nextVersion, projectAccess, scopeState } from "./selectors";
 import {
   GATE_KEEPER,
   ITEM_PHASES,
@@ -33,6 +33,7 @@ import {
   type Stakeholder,
   type Task,
   type User,
+  type WorkspaceRole,
 } from "./types";
 
 const STORAGE_KEY = "obelion-pmo:state";
@@ -715,23 +716,25 @@ function useAppStore() {
 
       /* ── Users and access (Company Admin) ── */
       /** Create an active account with its role and access in one step. Returns an error message, or null. */
-      createUser(d: { name: string; email: string; password: string; role: SystemRole; title?: string; access: Record<string, ProjectRole>; portfolioClientIds?: string[]; clientId?: string | null }): string | null {
+      createUser(d: { name: string; email: string; password: string; role: SystemRole; customRoleId?: string | null; title?: string; access: Record<string, ProjectRole>; portfolioClientIds?: string[]; clientId?: string | null }): string | null {
         const st0 = s();
-        if (!isWorkspaceAdmin(byId(st0.users, me())?.role)) return "Only a Company Admin can add users.";
+        if (!can(st0, me(), "users")) return "Only a Company Admin can add users.";
+        if (d.role === "Company Admin" && !isWorkspaceAdmin(byId(st0.users, me())?.role)) return "Only a Company Admin can make someone a Company Admin.";
         const email = d.email.trim().toLowerCase();
         if (st0.users.some((u) => u.email.toLowerCase() === email)) return "Someone already uses this email.";
         const id = uid("u");
         const tones: User["tone"][] = ["purple", "blue", "green", "orange", "pink", "yellow", "red"];
-        const user: User = { id, name: d.name.trim(), email, password: d.password, tone: tones[st0.users.length % tones.length]!, role: d.role, title: d.title?.trim() || d.role, department: d.role === "Client" ? byId(st0.clients, d.clientId)?.name ?? "Client" : "", active: true, clientId: d.role === "Client" ? d.clientId ?? null : null, portfolioClientIds: d.role === "Project Manager" ? d.portfolioClientIds ?? [] : [], createdAt: todayISO() };
+        const user: User = { id, name: d.name.trim(), email, password: d.password, tone: tones[st0.users.length % tones.length]!, role: d.role, customRoleId: d.role === "Company Admin" || d.role === "Client" ? null : d.customRoleId ?? null, title: d.title?.trim() || d.role, department: d.role === "Client" ? byId(st0.clients, d.clientId)?.name ?? "Client" : "", active: true, clientId: d.role === "Client" ? d.clientId ?? null : null, portfolioClientIds: d.role === "Project Manager" ? d.portfolioClientIds ?? [] : [], createdAt: todayISO() };
         mutate((st) => ({ ...st, users: [...st.users, user], projects: st.projects.map((p) => (d.role !== "Company Admin" && d.access[p.id] ? { ...p, members: { ...p.members, [id]: d.access[p.id]! } } : p)) }), { text: `added ${user.name} as ${d.role}` });
         toast(`${user.name} can sign in now`, { tone: "success" });
         return null;
       },
       /** Change someone's details, role and access. Role changes apply immediately. */
-      saveUser(id: string, d: { name: string; email: string; role: SystemRole; title?: string; access: Record<string, ProjectRole>; portfolioClientIds?: string[]; clientId?: string | null }): string | null {
+      saveUser(id: string, d: { name: string; email: string; role: SystemRole; customRoleId?: string | null; title?: string; access: Record<string, ProjectRole>; portfolioClientIds?: string[]; clientId?: string | null }): string | null {
         const st0 = s();
         const meU = byId(st0.users, me());
-        if (!isWorkspaceAdmin(meU?.role)) return "Only a Company Admin can change users.";
+        if (!meU || !can(st0, meU.id, "users")) return "Only a Company Admin can change users.";
+        if (!isWorkspaceAdmin(meU.role) && (d.role === "Company Admin" || byId(st0.users, id)?.role === "Company Admin")) return "Only a Company Admin can change a Company Admin.";
         const u = byId(st0.users, id);
         if (!u) return "User not found.";
         const email = d.email.trim().toLowerCase();
@@ -742,7 +745,7 @@ function useAppStore() {
         mutate(
           (st) => ({
             ...st,
-            users: patch(st.users, id, { name: d.name.trim(), email, role: d.role, title: d.title?.trim() || u.title, clientId: d.role === "Client" ? d.clientId ?? null : null, portfolioClientIds: d.role === "Project Manager" ? d.portfolioClientIds ?? [] : [] }),
+            users: patch(st.users, id, { name: d.name.trim(), email, role: d.role, customRoleId: d.role === "Company Admin" || d.role === "Client" ? null : d.customRoleId ?? null, title: d.title?.trim() || u.title, clientId: d.role === "Client" ? d.clientId ?? null : null, portfolioClientIds: d.role === "Project Manager" ? d.portfolioClientIds ?? [] : [] }),
             projects: st.projects.map((p) => {
               const m = { ...p.members };
               delete m[id];
@@ -765,8 +768,12 @@ function useAppStore() {
         toast(active ? `${u.name} can sign in again` : `${u.name} can't sign in any more · their work and history stay`);
         return null;
       },
+      /** The platform's custom roles that this workspace's plan includes. */
+      syncCustomRoles(roles: WorkspaceRole[]) {
+        mutate((st) => (JSON.stringify(st.customRoles ?? []) === JSON.stringify(roles) ? st : { ...st, customRoles: roles }));
+      },
       /** Platform support acting on a workspace user, outside the workspace's own permissions. */
-      platformUser(id: string, p: { role?: SystemRole; active?: boolean; locked?: boolean; password?: string }) {
+      platformUser(id: string, p: { role?: SystemRole; customRoleId?: string | null; active?: boolean; locked?: boolean; password?: string }) {
         mutate((st) => ({ ...st, users: patch(st.users, id, p) }));
       },
       platformAddUser(d: { name: string; email: string; password: string; role: SystemRole }) {
@@ -787,7 +794,7 @@ function useAppStore() {
         const u = byId(st0.users, userId);
         const actor = byId(st0.users, me());
         if (!p || !u || !actor) return "Not found.";
-        const admin = isWorkspaceAdmin(actor.role);
+        const admin = can(st0, actor.id, "users");
         if (!admin) {
           if (!canManage(projectAccess(st0, actor.id, p))) return "Only the project's manager or a Company Admin can change who's on this project.";
           if (!(u.role === "Team Member" || u.role === "Observer") || (role && role !== "Team Member" && role !== "Observer")) return "Project Managers can add existing Team Members and Observers. Ask a Company Admin for anything else.";

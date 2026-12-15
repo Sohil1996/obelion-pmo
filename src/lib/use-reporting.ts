@@ -1,5 +1,6 @@
 "use client";
 
+import { areaLevel, customRoleOf } from "./selectors";
 import { useMemo } from "react";
 import { useStore } from "./store";
 import { useAdmin } from "./admin-store";
@@ -31,12 +32,15 @@ export function useReporting() {
     };
     const me = state.users.find((u) => u.id === state.currentUserId);
     const role = me?.role ?? "Team Member";
-    const can = (a: ReportAction) => canDo(state.reportSettings, role, a);
+    // A custom role: Reports "none" gets nothing, "edit" may also configure; otherwise its base role's grants apply.
+    const reportsLevel = me ? areaLevel(state, me.id, "reports") : "none";
+    const custom = !!customRoleOf(state, me);
+    const can = (a: ReportAction) => reportsLevel !== "none" && ((custom && reportsLevel === "edit") || canDo(state.reportSettings, role, a));
     const thresholdsFor = (scope?: ScopeRef) => effectiveThresholds(systemThresholds, state.reportSettings, scope?.kind === "portfolio" ? state.portfolios.find((p) => p.id === scope.id) : null);
     const ctx = (scope?: ScopeRef) => liveCtx(state, state.reportSnapshots, state.sentReports, thresholdsFor(scope));
     const prefs = prefsOf(state, state.currentUserId);
     /** Reports this person can get: published, in the plan, switched on, and granted to their role. */
-    const canGet = (t: ReportTemplate) => t.status === "published" && !locked(t) && !isOff(state.reportSettings, t) && rolesFor(state.reportSettings, t).includes(role);
+    const canGet = (t: ReportTemplate) => reportsLevel !== "none" && t.status === "published" && !locked(t) && !isOff(state.reportSettings, t) && rolesFor(state.reportSettings, t).includes(role);
     const order = (t: ReportTemplate) => {
       const i = systemTemplates.findIndex((x) => x.id === (t.replaces ?? t.id));
       return i < 0 ? 99 : i;

@@ -1,12 +1,13 @@
 "use client";
 
+import { AreaGate } from "@/components/area-gate";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { KeyRound, Pencil, Search, UserPlus } from "lucide-react";
 import { Page } from "@/components/shell";
 import { Avatar, Button, Chip, ConfirmButton, Drawer, EmptyState, Field, FieldError, Input, PageHeader, ProjectIcon, Select, Tag, cx } from "@/components/ui";
 import { useMe, useStore } from "@/lib/store";
-import { isWorkspaceAdmin, projectAccess, workload } from "@/lib/selectors";
+import { can, customRoleOf, isWorkspaceAdmin, projectAccess, roleLabel, workload } from "@/lib/selectors";
 import { ROLE_HELP, SYSTEM_ROLES, type ProjectRole, type SystemRole, type User } from "@/lib/types";
 import { relative } from "@/lib/dates";
 
@@ -14,16 +15,18 @@ const ROLE_TONE: Record<SystemRole, "purple" | "blue" | "green" | "gray" | "oran
 
 export default function UsersPage() {
   return (
-    <Suspense fallback={null}>
-      <Users />
-    </Suspense>
+    <AreaGate area="users" title="Users">
+      <Suspense fallback={null}>
+        <Users />
+      </Suspense>
+    </AreaGate>
   );
 }
 
 function Users() {
   const { state, fullState } = useStore();
   const me = useMe();
-  const admin = isWorkspaceAdmin(me.role);
+  const admin = can(fullState, me.id, "users");
   const sp = useSearchParams();
   const router = useRouter();
   const [role, setRole] = useState<SystemRole | "all">("all");
@@ -102,7 +105,11 @@ function Users() {
                       </span>
                     </td>
                     <td className="px-3 py-2.5">
-                      <Tag tone={ROLE_TONE[u.role]} title={ROLE_HELP[u.role]}>{u.role}</Tag>
+                      {customRoleOf(fullState, u) ? (
+                        <Tag tone="pink" title={`${customRoleOf(fullState, u)!.description} Starts from ${u.role}.`}>{roleLabel(fullState, u)}</Tag>
+                      ) : (
+                        <Tag tone={ROLE_TONE[u.role]} title={ROLE_HELP[u.role]}>{u.role}</Tag>
+                      )}
                     </td>
                     <td className="max-w-[300px] px-3 py-2.5 text-muted">{access(u)}</td>
                     <td className="px-3 py-2.5 text-muted">{w ? `${w.items.length} item${w.items.length === 1 ? "" : "s"} · ${w.tasks.length} task${w.tasks.length === 1 ? "" : "s"}${w.overdue ? ` · ${w.overdue} overdue` : ""}` : "—"}</td>
@@ -147,6 +154,7 @@ function UserDrawer({ user, preset, onClose }: { user: User | null; preset: { ro
     password: "",
     title: user?.title ?? "",
     role: (user?.role ?? preset?.role ?? "Team Member") as SystemRole,
+    customRoleId: (user?.customRoleId ?? null) as string | null,
     clientId: user?.clientId ?? preset?.clientId ?? fullState.clients[0]?.id ?? null,
     portfolio: user?.portfolioClientIds ?? [],
     access: initialAccess,
@@ -161,9 +169,16 @@ function UserDrawer({ user, preset, onClose }: { user: User | null; preset: { ro
   const [step, setStep] = useState<1 | 2>(user ? 2 : 1);
   const defaultRole: ProjectRole = isClient ? "Client" : f.role === "Company Admin" ? "Project Manager" : (f.role as ProjectRole);
 
-  const changeRole = (r: SystemRole) => {
+  const customRoles = (fullState.customRoles ?? []).filter((r) => r.active || r.id === f.customRoleId);
+  const custom = customRoles.find((r) => r.id === f.customRoleId);
+  const roleName = custom?.name ?? f.role;
+  const meAdmin = isWorkspaceAdmin(me.role);
+  const changeRole = (v: string) => {
+    // A custom role is stored as its base role plus the custom role id.
+    const cr = customRoles.find((r) => `custom:${r.id}` === v);
+    const r: SystemRole = cr ? cr.base : (v as SystemRole);
     // Switching between client and staff clears project access; otherwise per-project roles are kept.
-    set({ role: r, access: r === "Client" || f.role === "Client" ? {} : f.access });
+    set({ role: r, customRoleId: cr?.id ?? null, access: r === "Client" || f.role === "Client" ? {} : f.access });
   };
   const next = () => {
     if (!f.name.trim()) return setErr("Enter the person's name.");
@@ -192,7 +207,7 @@ function UserDrawer({ user, preset, onClose }: { user: User | null; preset: { ro
       const stuck = fullState.projects.find((p) => Object.values(p.roles).includes(user.id) && f.role !== "Company Admin" && (!f.access[p.id] || f.access[p.id] === "Observer") && !(f.role === "Project Manager" && f.portfolio.includes(p.clientId)));
       if (stuck) return setErr(`${user.name} holds a gate role on ${stuck.name}. Reassign it in that project's Users & roles view first, or keep them on it as Team Member or Project Manager.`);
     }
-    const payload = { name: f.name, email: f.email, role: f.role, title: f.title, access: f.role === "Company Admin" ? {} : f.access, portfolioClientIds: f.portfolio, clientId: isClient ? f.clientId : null };
+    const payload = { name: f.name, email: f.email, role: f.role, customRoleId: f.customRoleId, title: f.title, access: f.role === "Company Admin" ? {} : f.access, portfolioClientIds: f.portfolio, clientId: isClient ? f.clientId : null };
     const e = user ? actions.saveUser(user.id, payload) : actions.createUser({ ...payload, password: f.password });
     if (e) return setErr(e);
     onClose();
@@ -259,12 +274,19 @@ function UserDrawer({ user, preset, onClose }: { user: User | null; preset: { ro
           <Field label="Job title" optional>{(id) => <Input id={id} value={f.title} onChange={(e) => set({ title: e.target.value })} />}</Field>
         </div>
 
-        <Field label="Role" hint={ROLE_HELP[f.role]}>
+        <Field label="Role" hint={custom ? `${custom.description} Projects use ${custom.base} rules unless you set another role on a project.` : ROLE_HELP[f.role]}>
           {(id) => (
-            <Select id={id} value={f.role} disabled={user?.id === me.id} onChange={(e) => changeRole(e.target.value as SystemRole)}>
-              {SYSTEM_ROLES.map((r) => (
-                <option key={r}>{r}</option>
-              ))}
+            <Select id={id} value={custom ? `custom:${custom.id}` : f.role} disabled={user?.id === me.id} onChange={(e) => changeRole(e.target.value)}>
+              <optgroup label="Built-in roles">
+                {SYSTEM_ROLES.filter((r) => meAdmin || r !== "Company Admin" || f.role === "Company Admin").map((r) => (
+                  <option key={r} value={r}>{r}</option>
+                ))}
+              </optgroup>
+              {customRoles.length > 0 && (
+                <optgroup label="Custom roles">
+                  {customRoles.map((r) => <option key={r.id} value={`custom:${r.id}`}>{r.name}</option>)}
+                </optgroup>
+              )}
             </Select>
           )}
         </Field>
@@ -272,7 +294,7 @@ function UserDrawer({ user, preset, onClose }: { user: User | null; preset: { ro
 
         {(user || step === 2) && (
         <div className="flex flex-col gap-2">
-          {!user && <p className="text-[13px] text-muted">{f.name.trim() || "This person"} · {f.role}. Tick the projects they can open. Each one starts with their role; change it on any project.</p>}
+          {!user && <p className="text-[13px] text-muted">{f.name.trim() || "This person"} · {roleName}. Tick the projects they can open. Each one starts with their role; change it on any project.</p>}
           <span className="text-[13px] font-medium">Access</span>
           {f.role === "Company Admin" ? (
             <p className="rounded-md bg-callout px-3 py-2.5 text-[13px]">The whole workspace: every project, client, user and setting. Company Admins still can&apos;t approve their own work at a gate.</p>
